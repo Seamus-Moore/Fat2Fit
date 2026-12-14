@@ -1,6 +1,10 @@
 /* SS+ Fit (project Fat2Fit) — barcode calorie tracker (Open Food Facts). Plain JS, no bundler. */
 'use strict';
-const VERSION = '0.8.0';
+/* ---------- problem log (local only) ---------- */
+(function () { const push = m => { try { const L = JSON.parse(localStorage.getItem('f2f_errors') || '[]'); L.push({ t: new Date().toISOString(), m: String(m).slice(0, 400) }); localStorage.setItem('f2f_errors', JSON.stringify(L.slice(-20))); } catch (e) {} };
+  window.addEventListener('error', e => push((e.message || 'error') + ' @' + (e.lineno || '?')));
+  window.addEventListener('unhandledrejection', e => push('promise: ' + (e.reason && e.reason.message || e.reason))); })();
+const VERSION = '0.9.0';
 const KJ = 4.184;
 const BASE_MEALS = [
   { id: 'breakfast', name: 'Breakfast', ico: '🌅' },
@@ -30,7 +34,7 @@ const DEF_SETTINGS = {
   goal: 2000, unit: 'kcal', hero: 'remaining', water: 2000,
   meals: { breakfast: true, lunch: true, dinner: true, snacks: true, drinks: true },
   widgets: { proteins: true, carbohydrates: true, fat: true, sugars: true, water: true, items: false },
-  showRecent: true, showWeight: true, customCats: [], proteinGoal: 120, bossMins: 150, favs: [], remind: false, remindDinner: '19:00', remindQuest: '08:00', lastLevel: 0, quests: { walk: true, swim: true, weights: true, stretch: false, water: true, protein: true }, customQuests: [], startKg: null, goalKg: null, times: { breakfast: '10:30', lunch: '15:00', dinner: '21:00' },
+  showRecent: true, showWeight: true, customCats: [], proteinGoal: 120, bossMins: 150, favs: [], remind: false, remindDinner: '19:00', remindQuest: '08:00', lastLevel: 0, quests: { walk: true, swim: false, pushups: true, situps: true, squats: true, stretch: false, water: true, protein: true }, setupDone: false, profile: null, customQuests: [], startKg: null, goalKg: null, times: { breakfast: '10:30', lunch: '15:00', dinner: '21:00' },
 };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('f2f_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -52,12 +56,15 @@ let WEIGHTS = store.get('weights', []); // [{ts, kg}]
 const BASE_QUESTS = [
   { id: 'walk', name: 'Go for a 30 min walk', ico: '🚶' },
   { id: 'swim', name: 'Go for a swim', ico: '🏊' },
-  { id: 'weights', name: 'Do a little weights workout', ico: '🏋️' },
+  { id: 'pushups', name: 'Push-ups', ico: '💪', base: 10 },
+  { id: 'situps', name: 'Sit-ups', ico: '🔥', base: 10 },
+  { id: 'squats', name: 'Squats', ico: '🦵', base: 15 },
   { id: 'stretch', name: 'Stretch for 10 minutes', ico: '🧘' },
   { id: 'water', name: 'Drink your water goal', ico: '💧', auto: true },
   { id: 'protein', name: 'Hit your protein goal', ico: '🥩', auto: true },
 ];
 let QDONE = store.get('questsDone', {}); // { 'YYYY-MM-DD': [ids] }
+let QREPS = store.get('questReps', {}); // { day: { id: reps } }
 let ACTS = store.get('activities', []); // [{id, ts, type, mins, note, xp}]
 const ACT_TYPES = [['walk', '🚶', 'Walk', 1], ['run', '🏃', 'Run', 2], ['swim', '🏊', 'Swim', 2], ['gym', '🏋️', 'Gym', 1.5], ['cycle', '🚴', 'Cycling', 1.5], ['sport', '⚽', 'Sport', 1.5], ['yoga', '🧘', 'Yoga', 1], ['other', '⭐', 'Other', 1]];
 const GRADES = [['F', 0, '#ff3b5c'], ['E', 15, '#9aa8bb'], ['D', 30, '#4fffb0'], ['C', 45, '#4fc3ff'], ['B', 58, '#6f8bff'], ['A', 70, '#a27bff'], ['S', 82, '#ff5fd2'], ['SS', 94, '#ffd84a'], ['SS+', 104, '#fff09a']];
@@ -205,6 +212,84 @@ function notFound(code) {
     <button class="btn" onclick="scan()">Scan again</button>`;
 }
 
+/* ---------- generic fresh foods (approximate per-100 g/mL values) ---------- */
+const GENERIC = [
+  // name, Cal, protein, carbs, sugars, fat, fibre, serving, unit
+  ['Banana', 89, 1.1, 22.8, 12.2, 0.3, 2.6, 120, 'g'], ['Apple', 52, 0.3, 13.8, 10.4, 0.2, 2.4, 150, 'g'], ['Orange', 47, 0.9, 11.8, 9.4, 0.1, 2.4, 140, 'g'],
+  ['Strawberries', 32, 0.7, 7.7, 4.9, 0.3, 2, 100, 'g'], ['Blueberries', 57, 0.7, 14.5, 10, 0.3, 2.4, 100, 'g'], ['Grapes', 69, 0.7, 18, 15.5, 0.2, 0.9, 100, 'g'],
+  ['Watermelon', 30, 0.6, 7.6, 6.2, 0.2, 0.4, 200, 'g'], ['Mango', 60, 0.8, 15, 13.7, 0.4, 1.6, 150, 'g'], ['Avocado', 160, 2, 8.5, 0.7, 14.7, 6.7, 50, 'g'],
+  ['Carrot (raw)', 41, 0.9, 9.6, 4.7, 0.2, 2.8, 80, 'g'], ['Broccoli (raw)', 34, 2.8, 6.6, 1.7, 0.4, 2.6, 90, 'g'], ['Potato (boiled)', 87, 1.9, 20, 0.9, 0.1, 1.8, 150, 'g'],
+  ['Sweet potato (baked)', 90, 2, 20.7, 6.5, 0.2, 3.3, 150, 'g'], ['Tomato', 18, 0.9, 3.9, 2.6, 0.2, 1.2, 120, 'g'], ['Cucumber', 15, 0.7, 3.6, 1.7, 0.1, 0.5, 100, 'g'],
+  ['Lettuce', 15, 1.4, 2.9, 0.8, 0.2, 1.3, 50, 'g'], ['Spinach (raw)', 23, 2.9, 3.6, 0.4, 0.4, 2.2, 50, 'g'], ['Onion', 40, 1.1, 9.3, 4.2, 0.1, 1.7, 80, 'g'],
+  ['Corn (cooked)', 96, 3.4, 21, 4.5, 1.5, 2.4, 100, 'g'], ['Peas (cooked)', 84, 5.4, 15.6, 5.9, 0.2, 5.5, 80, 'g'],
+  ['Egg (1 large)', 143, 12.6, 0.7, 0.4, 9.5, 0, 50, 'g'], ['Chicken breast (cooked)', 165, 31, 0, 0, 3.6, 0, 150, 'g'], ['Beef mince (cooked)', 250, 26, 0, 0, 15, 0, 120, 'g'],
+  ['Salmon (cooked)', 206, 22, 0, 0, 12.4, 0, 120, 'g'], ['Tuna (canned in water)', 116, 26, 0, 0, 0.8, 0, 95, 'g'],
+  ['White rice (cooked)', 130, 2.7, 28, 0.1, 0.3, 0.4, 180, 'g'], ['Brown rice (cooked)', 112, 2.3, 23.5, 0.4, 0.8, 1.8, 180, 'g'], ['Pasta (cooked)', 158, 5.8, 31, 0.6, 0.9, 1.8, 180, 'g'],
+  ['Rolled oats (dry)', 389, 16.9, 66, 1, 6.9, 10.6, 40, 'g'], ['White bread (slice)', 265, 9, 49, 5, 3.2, 2.7, 35, 'g'], ['Wholemeal bread (slice)', 247, 13, 41, 6, 3.4, 7, 35, 'g'],
+  ['Full cream milk', 64, 3.4, 4.8, 4.8, 3.6, 0, 250, 'mL'], ['Skim milk', 35, 3.5, 5, 5, 0.1, 0, 250, 'mL'], ['Greek yoghurt (plain)', 97, 9, 4, 4, 5, 0, 170, 'g'],
+  ['Cheddar cheese', 403, 25, 1.3, 0.5, 33, 0, 20, 'g'], ['Butter', 717, 0.9, 0.1, 0.1, 81, 0, 10, 'g'], ['Olive oil', 884, 0, 0, 0, 100, 0, 10, 'g'],
+  ['Peanut butter', 588, 25, 20, 9, 50, 6, 20, 'g'], ['Almonds', 579, 21, 22, 4.4, 50, 12.5, 30, 'g'], ['Honey', 304, 0.3, 82, 82, 0, 0, 20, 'g'], ['Sugar', 387, 0, 100, 100, 0, 0, 4, 'g'],
+  ['Hot chips', 312, 3.4, 41, 0.3, 15, 3.8, 150, 'g'], ['Water', 0, 0, 0, 0, 0, 0, 250, 'mL'], ['Black coffee', 2, 0.3, 0, 0, 0, 0, 250, 'mL'],
+  ['Beer (regular)', 43, 0.5, 3.6, 0, 0, 0, 375, 'mL'], ['Red wine', 85, 0.1, 2.6, 0.6, 0, 0, 150, 'mL'],
+].map(g => ({ code: 'gen:' + g[0].toLowerCase().replace(/[^a-z]+/g, '-'), name: g[0], brand: 'Generic (approx.)', img: '', unit: g[8], serving: g[7], servingKnown: true,
+  servingText: g[7] + ' ' + g[8], isDrink: g[8] === 'mL', generic: true,
+  per100: { kcal: g[1], proteins: g[2], carbohydrates: g[3], sugars: g[4], fat: g[5], 'saturated-fat': null, fiber: g[6], sodium: null } }));
+
+/* ---------- search food by name ---------- */
+window.searchFood = () => {
+  sheet(`<h3>Search food</h3><input id="sq" placeholder="e.g. banana, Tim Tam, chicken breast" autocomplete="off"><div id="sres" style="margin-top:8px"></div><button class="btn" data-close>Close</button>`);
+  const box = $('#sres'); let timer = null, seq = 0; $('#sq').focus();
+  const row = (p, src) => `<div class="item" onclick="pickFood('${esc(p.code)}')"><div class="ph">${p.img ? `<img src="${esc(p.img)}" alt="" style="width:100%;height:100%;object-fit:cover">` : src}</div><div class="nm"><b>${esc(p.name)}</b><span class="muted small">${energy(p.per100.kcal || 0)} ${eu()} / 100 ${p.unit}${p.brand ? ' · ' + esc(p.brand) : ''}</span></div></div>`;
+  window._sr = {};
+  $('#sq').oninput = () => { clearTimeout(timer); const q = $('#sq').value.trim().toLowerCase(); const my = ++seq;
+    if (!q) { box.innerHTML = ''; return; }
+    const local = [...Object.values(MYFOODS).map(p => [p, '📒']), ...GENERIC.map(p => [p, '🥦'])].filter(([p]) => p.name.toLowerCase().includes(q)).slice(0, 8);
+    local.forEach(([p]) => window._sr[p.code] = p);
+    box.innerHTML = local.map(([p, s]) => row(p, s)).join('') + (q.length >= 3 ? '<div class="spin" style="width:24px;height:24px;margin:12px auto"></div>' : '');
+    if (q.length < 3) return;
+    timer = setTimeout(async () => { try {
+      const url = `https://au.openfoodfacts.org/cgi/search.pl?search_terms=${encodeURIComponent(q)}&search_simple=1&action=process&json=1&page_size=20&fields=${OFF_FIELDS}&tagtype_0=countries&tag_contains_0=contains&tag_0=australia`;
+      const j = await (await fetch(url)).json(); if (my !== seq) return;
+      const prods = (j.products || []).map(x => normalise(x, x.code)).filter(p => p.code && p.per100.kcal != null).slice(0, 15);
+      prods.forEach(p => window._sr[p.code] = p);
+      box.innerHTML = local.map(([p, s]) => row(p, s)).join('') + (prods.length ? '<p class="muted small" style="margin:10px 0 0">PACKAGED (OPEN FOOD FACTS)</p>' + prods.map(p => row(p, '🛒')).join('') : (local.length ? '' : '<div class="empty">No matches. Try another word, or Create food.</div>'));
+    } catch (e) { if (my === seq) box.innerHTML = local.map(([p, s]) => row(p, s)).join('') + '<p class="muted small">Online search unavailable right now.</p>'; } }, 450); };
+};
+window.pickFood = code => { const p = window._sr && window._sr[code]; if (!p) return; if (!p.generic && !MYFOODS[code]) { CACHE[code] = p; store.set('cache', CACHE); } closeSheet(); show('product'); productView(p); };
+
+/* ---------- goal calculator (first run + settings) ---------- */
+function calcGoal(pr) { const bmr = 10 * pr.kg + 6.25 * pr.cm - 5 * pr.age + (pr.sex === 'm' ? 5 : -161);
+  const tdee = bmr * pr.act, g = Math.round((tdee + pr.adj) / 10) * 10; return { tdee: Math.round(tdee), goal: Math.max(g, pr.sex === 'm' ? 1500 : 1200), protein: Math.min(220, Math.round(pr.kg * 1.6 / 5) * 5) }; }
+window.setupGoal = () => { const pr = S.profile || { sex: 'm', age: 25, cm: 175, kg: (WEIGHTS[WEIGHTS.length - 1] || {}).kg || 80, act: 1.375, adj: -550, goalKg: S.goalKg || '' };
+  sheet(`<h3>Set your goal</h3><p class="muted small">Works out your daily Cal using the Mifflin-St Jeor formula. A general estimate, not medical advice.</p>
+    <div class="seg" id="gSex"><button data-v="m">Male</button><button data-v="f">Female</button></div>
+    <div class="two" style="margin-top:8px"><label>Age<input id="gAge" type="number" inputmode="numeric" value="${pr.age}"></label><label>Height (cm)<input id="gCm" type="number" inputmode="numeric" value="${pr.cm}"></label>
+    <label>Weight (kg)<input id="gKg" type="number" inputmode="decimal" value="${pr.kg}"></label><label>Goal weight (kg)<input id="gGoalKg" type="number" inputmode="decimal" value="${pr.goalKg || ''}"></label></div>
+    <label>Activity<select id="gAct"><option value="1.2">Mostly sitting</option><option value="1.375">Light (1–3 workouts/wk)</option><option value="1.55">Moderate (3–5/wk)</option><option value="1.725">Very active (6–7/wk)</option></select></label>
+    <label>Goal<select id="gAdj"><option value="-550">Lose ~0.5 kg / week</option><option value="-275">Lose ~0.25 kg / week</option><option value="0">Maintain</option><option value="275">Gain ~0.25 kg / week</option></select></label>
+    <div class="card" style="text-align:center;margin:8px 0"><div class="muted small">YOUR DAILY GOAL</div><div class="kcal-big" id="gOut" style="margin:4px 0"></div><div class="muted small" id="gOut2"></div></div>
+    <button class="btn primary" id="gGo">Use this goal</button><button class="btn" id="gSkip">${S.setupDone ? 'Cancel' : 'Skip for now'}</button>`);
+  let sex = pr.sex; $('#gAct').value = String(pr.act); $('#gAdj').value = String(pr.adj);
+  const read = () => ({ sex, age: clampNum($('#gAge').value, 100) || 25, cm: clampNum($('#gCm').value, 250) || 175, kg: clampNum($('#gKg').value, 400) || 80, act: +$('#gAct').value, adj: +$('#gAdj').value, goalKg: clampNum($('#gGoalKg').value, 400) || '' });
+  const upd = () => { document.querySelectorAll('#gSex button').forEach(b => b.classList.toggle('on', b.dataset.v === sex)); const r = calcGoal(read());
+    $('#gOut').textContent = energy(r.goal) + ' ' + eu(); $('#gOut2').textContent = `Maintenance ≈ ${energy(r.tdee)} ${eu()} · Protein goal ${r.protein} g`; };
+  document.querySelectorAll('#gSex button').forEach(b => b.onclick = () => { sex = b.dataset.v; upd(); });
+  ['#gAge', '#gCm', '#gKg', '#gAct', '#gAdj'].forEach(id => $(id).oninput = upd); upd();
+  $('#gSkip').onclick = () => { S.setupDone = true; saveS(); closeSheet(); };
+  $('#gGo').onclick = () => { const v = read(), r = calcGoal(v); S.profile = v; S.goal = r.goal; S.proteinGoal = r.protein; S.setupDone = true;
+    if (v.goalKg) S.goalKg = r1(v.goalKg); if (S.startKg == null) S.startKg = r1(v.kg);
+    if (!WEIGHTS.some(w => dayKey(w.ts) === dayKey(Date.now()))) { WEIGHTS.push({ ts: Date.now(), kg: r1(v.kg) }); store.set('weights', WEIGHTS); }
+    saveS(); closeSheet(); toast(`Goal set: ${energy(r.goal)} ${eu()}`); render(); };
+};
+
+/* ---------- report a problem ---------- */
+window.reportProblem = () => { let errs = []; try { errs = JSON.parse(localStorage.getItem('f2f_errors') || '[]'); } catch (e) {}
+  const txt = `SS+ Fit v${VERSION}\n${navigator.userAgent}\nScreen ${screen.width}x${screen.height}\nEntries ${LOG.length}\n\nErrors:\n` + (errs.length ? errs.map(e => e.t + ' ' + e.m).join('\n') : 'none');
+  sheet(`<h3>Report a problem</h3><p class="muted small">Copy this and send it with a description of what happened. No personal food data is included.</p><textarea readonly id="rpTxt">${esc(txt)}</textarea>
+    <button class="btn primary" id="rpCopy">Copy</button><button class="btn" id="rpClear">Clear error log</button><button class="btn" data-close>Close</button>`);
+  $('#rpCopy').onclick = () => navigator.clipboard.writeText(txt).then(() => toast('Copied'), () => toast('Long-press the text to copy'));
+  $('#rpClear').onclick = () => { localStorage.removeItem('f2f_errors'); toast('Cleared'); closeSheet(); }; };
+
 /* ---------- my foods: create / edit ---------- */
 const clampNum = (v, max) => { v = parseFloat(v); return isFinite(v) && v >= 0 ? Math.min(v, max) : null; };
 function foodEditor(p, code, onSave) {
@@ -349,7 +434,11 @@ function renderHome() {
   $('#questCard').innerHTML = `<div class="tag">DAILY QUEST</div>
     <div class="grade-tag">TODAY'S GRADE: ${G[0]}</div>
     <div class="quests"><div class="qmain"><div class="qbox" style="${done ? 'background:var(--acc);box-shadow:0 0 12px var(--acc)' : ''}"></div><div class="qn">Stay within <b>${energy(S.goal)} ${eu()}</b> ${t.kcal === 0 ? '' : done ? '<span style="color:var(--l)">· ON TRACK</span>' : '<span style="color:var(--warn)">· OVER</span>'}</div><div class="qxp">+100 XP</div></div>
-    ${qs.map(q => { const d = questDone(q, viewDay, t); return `<div class="qrow ${d ? 'done' : ''}" ${q.auto ? '' : `onclick="toggleQuest('${esc(q.id)}')"`}><div class="qbox"></div><div class="qn">${q.ico} ${esc(q.name)}${q.id === 'protein' ? ` <span class="muted small">${Math.round(t.proteins)}/${S.proteinGoal} g</span>` : q.id === 'water' ? ` <span class="muted small">${Math.round(t.water)}/${S.water} mL</span>` : ''}</div><div class="qxp">+30 XP</div></div>`; }).join('')}</div>`;
+    <p class="muted small" style="text-align:center;margin:6px 0 0">Rep targets grow as you level up (+2 per level).</p>
+    ${qs.map(q => { const d = questDone(q, viewDay, t);
+      if (isRep(q)) { const tg = repTarget(q, L.lvl), cur = ((QREPS[viewDay] || {})[q.id]) || 0;
+        return `<div class="qrow ${d ? 'done' : ''}"><div class="qbox"></div><div class="qn">${q.ico} ${esc(q.name)} ×${tg} <span class="muted small">${Math.min(cur, tg)}/${tg}</span></div><button class="rp" aria-label="Add 1 rep" onclick="addReps('${esc(q.id)}',1)">+1</button><button class="rp" aria-label="Add 5 reps" onclick="addReps('${esc(q.id)}',5)">+5</button></div>`; }
+      return `<div class="qrow ${d ? 'done' : ''}" ${q.auto ? '' : `onclick="toggleQuest('${esc(q.id)}')"`}><div class="qbox"></div><div class="qn">${q.ico} ${esc(q.name)}${q.id === 'protein' ? ` <span class="muted small">${Math.round(t.proteins)}/${S.proteinGoal} g</span>` : q.id === 'water' ? ` <span class="muted small">${Math.round(t.water)}/${S.water} mL</span>` : ''}</div><div class="qxp">+30 XP</div></div>`; }).join('')}</div>`;
   checkLevelUp(L);
   if (current === 'quests') renderQuestPage(t, G, L);
   const fg = $('#ringFg'); fg.style.strokeDashoffset = 326.7 * (1 - pct); fg.classList.toggle('over', left < 0);
@@ -358,7 +447,7 @@ function renderHome() {
   $('#heroNum').textContent = hero[0]; $('#heroLabel').textContent = hero[1];
   $('#statGoal').textContent = energy(S.goal); $('#statLogged').textContent = energy(t.kcal); $('#statLeft').textContent = energy(left);
   $('#mealCards').innerHTML = MEALS.filter(m => S.meals[m.id] !== false).map(m =>
-    `<div class="tile m-${m.id}" onclick="show('log')"><div class="t">${m.ico} ${esc(m.name)}</div><div class="v">${energy(t.meal[m.id] || 0)}</div><div class="sub">${eu()}</div></div>`).join('');
+    `<div class="tile m-${m.id}" onclick="show('log')"><div class="t">${m.ico} ${esc(m.name)}</div><div class="v">${energy(t.meal[m.id] || 0)}</div><div class="sub">${eu()}</div></div>`).join('') + `<button class="tile addtile" onclick="catSheet()">+ Add category</button>`;
   $('#widgets').innerHTML = WIDGETS.filter(w => S.widgets[w.id]).map(w => {
     if (w.id === 'water') return `<div class="tile"><div class="t">💧 Drinks</div><div class="v">${Math.round(t.water)} <span class="sub">mL</span></div><div class="bar"><i style="width:${Math.min(100, t.water / S.water * 100)}%"></i></div></div>`;
     if (w.id === 'items') return `<div class="tile"><div class="t">Items</div><div class="v">${t.items}</div></div>`;
@@ -381,6 +470,14 @@ window.editEntry = id => { const e = LOG.find(x => x.id === id); if (!e) return;
 
 /* ---------- side quests & grade ---------- */
 const allQuests = () => [...BASE_QUESTS, ...S.customQuests.map(q => ({ ...q, ico: '⭐' }))];
+const isRep = q => !!(q.base || q.target);
+function repTarget(q, lvl) { return q.target ? q.target : Math.min(100, q.base + 2 * ((lvl || levelInfo().lvl) - 1)); }
+window.addReps = (id, n) => { const q = allQuests().find(x => x.id === id); if (!q) return; const tg = repTarget(q);
+  const d = QREPS[viewDay] = QREPS[viewDay] || {}; d[id] = Math.max(0, (d[id] || 0) + n);
+  const done = QDONE[viewDay] = QDONE[viewDay] || [];
+  if (d[id] >= tg && !done.includes(id)) { done.push(id); toast(`Quest complete: ${q.name} ×${tg} +30 XP`); if (navigator.vibrate) navigator.vibrate(60); }
+  else if (d[id] < tg && done.includes(id)) done.splice(done.indexOf(id), 1);
+  store.set('questReps', QREPS); store.set('questsDone', QDONE); render(); };
 const activeQuests = () => allQuests().filter(q => q.custom ? true : S.quests[q.id]);
 function questDone(q, day, t) { if (q.auto) { t = t || totals(LOG.filter(e => dayKey(e.ts) === day)); if (q.id === 'water') return t.water >= S.water; if (q.id === 'protein') return t.proteins >= S.proteinGoal; } return (QDONE[day] || []).includes(q.id); }
 window.toggleQuest = id => { const d = QDONE[viewDay] = QDONE[viewDay] || []; const i = d.indexOf(id);
@@ -610,8 +707,12 @@ function renderLog() {
     const list = es.filter(e => e.meal === m.id).sort((a, b) => a.ts - b.ts);
     return `<div class="card"><div class="meal-h"><h3><span class="dot" style="color:var(--${m.id === 'breakfast' ? 'b' : m.id === 'lunch' ? 'l' : m.id === 'dinner' ? 'd' : m.id === 'snacks' ? 's' : 'dr'});background:currentColor"></span>${esc(m.name)}</h3><b>${energy(t.meal[m.id] || 0)} ${eu()}</b></div>
       ${list.length ? list.map(e => `<div style="display:flex;align-items:center">${itemHtml(e).replace('class="item"', 'class="item" style="flex:1"')}<button class="del" onclick="delEntry('${e.id}')">✕</button></div>`).join('') : '<div class="muted small">—</div>'}</div>`;
-  }).join('') + `<div class="card"><div class="meal-h"><h3>Day total</h3><b>${energy(t.kcal)} ${eu()}</b></div></div>`;
+  }).join('') + `<button class="btn" onclick="catSheet()">+ Add category</button><div class="card" style="margin-top:12px"><div class="meal-h"><h3>Day total</h3><b>${energy(t.kcal)} ${eu()}</b></div></div>`;
 }
+window.catSheet = () => { sheet(`<h3>New category</h3><div class="row"><input id="ncIco" placeholder="🥫" maxlength="4" style="width:64px;text-align:center"><input id="ncName" placeholder="e.g. Sauces, Pre-workout" maxlength="24" style="flex:1"></div>
+  <button class="btn primary" id="ncGo">Add category</button><button class="btn" data-close>Cancel</button>`); $('#ncName').focus();
+  $('#ncGo').onclick = () => { const n = $('#ncName').value.trim(); if (!n) return toast('Enter a category name');
+    S.customCats.push({ id: 'cat' + Date.now(), name: n.slice(0, 24), ico: ($('#ncIco').value.trim() || '🏷️').slice(0, 4) }); saveS(); syncMeals(); closeSheet(); toast('Category added'); render(); }; };
 window.addCat = () => { const n = $('#newCat').value.trim(); if (!n) return toast('Enter a category name');
   const ico = ($('#newCatIco').value.trim() || '🏷️').slice(0, 4);
   S.customCats.push({ id: 'cat' + Date.now(), name: n.slice(0, 24), ico }); saveS(); syncMeals(); $('#newCat').value = ''; renderSettings(); toast('Category added'); };
@@ -644,7 +745,7 @@ function bindSettings() {
   $('#setWater').onchange = e => { S.water = parseFloat(e.target.value) || 2000; saveS(); };
   $('#setRecent').onchange = e => { S.showRecent = e.target.checked; saveS(); };
   $('#addCat').onclick = addCat;
-  $('#addQuest2').onclick = () => { const n = $('#newQuest2').value.trim(); if (!n) return; S.customQuests.push({ id: 'c' + Date.now(), name: n.slice(0, 60), custom: true }); saveS(); $('#newQuest2').value = ''; toast('Quest added'); render(); };
+  $('#addQuest2').onclick = () => { const n = $('#newQuest2').value.trim(); if (!n) return; const r = Math.round(clampNum($('#newQuestReps').value, 1000) || 0); S.customQuests.push({ id: 'c' + Date.now(), name: n.slice(0, 60), custom: true, target: r > 0 ? r : undefined }); $('#newQuestReps').value = ''; saveS(); $('#newQuest2').value = ''; toast('Quest added'); render(); };
   $('#addQuest').onclick = () => { const n = $('#newQuest').value.trim(); if (!n) return; S.customQuests.push({ id: 'c' + Date.now(), name: n.slice(0, 60), custom: true }); saveS(); $('#newQuest').value = ''; renderSettings(); toast('Quest added'); };
   $('#setProtein').onchange = e => { const v = clampNum(e.target.value, 500); if (v) { S.proteinGoal = Math.round(v); saveS(); } };
   $('#setBoss').onchange = e => { const v = clampNum(e.target.value, 3000); if (v) { S.bossMins = Math.round(v); saveS(); } };
@@ -655,7 +756,7 @@ function bindSettings() {
   $('#setStartKg').onchange = e => { const v = parseFloat(e.target.value); S.startKg = v > 0 ? r1(v) : null; saveS(); };
   $('#setGoalKg').onchange = e => { const v = parseFloat(e.target.value); S.goalKg = v > 0 ? r1(v) : null; saveS(); };
   ['Breakfast', 'Lunch', 'Dinner'].forEach(k => $('#t' + k).onchange = e => { S.times[k.toLowerCase()] = e.target.value; saveS(); });
-  $('#btnExport').onclick = () => { const d = JSON.stringify({ v: VERSION, settings: S, log: LOG, weights: WEIGHTS, quests: QDONE, activities: ACTS, myfoods: MYFOODS });
+  $('#btnExport').onclick = () => { const d = JSON.stringify({ v: VERSION, settings: S, log: LOG, weights: WEIGHTS, quests: QDONE, activities: ACTS, myfoods: MYFOODS, questReps: QREPS });
     sheet(`<h3>Backup</h3><p class="muted small">Copy this text somewhere safe.</p><textarea readonly>${esc(d)}</textarea><button class="btn" id="cp">Copy</button><button class="btn" data-close>Close</button>`);
     $('#cp').onclick = () => navigator.clipboard.writeText(d).then(() => toast('Copied')); };
   $('#btnImport').onclick = () => { sheet(`<h3>Import backup</h3><textarea id="imp"></textarea><button class="btn primary" id="impGo">Import</button><button class="btn" data-close>Cancel</button>`);
@@ -664,17 +765,17 @@ function bindSettings() {
       const arr = v => Array.isArray(v) ? v : [], obj = v => v && typeof v === 'object' && !Array.isArray(v) ? v : {};
       S = Object.assign({}, DEF_SETTINGS, obj(d.settings)); S.customCats = arr(S.customCats); S.customQuests = arr(S.customQuests);
       LOG = d.log.filter(e => e && typeof e.kcal === 'number' && typeof e.ts === 'number');
-      WEIGHTS = arr(d.weights); QDONE = obj(d.quests); ACTS = arr(d.activities); MYFOODS = obj(d.myfoods);
+      WEIGHTS = arr(d.weights); QDONE = obj(d.quests); ACTS = arr(d.activities); MYFOODS = obj(d.myfoods); QREPS = obj(d.questReps); store.set('questReps', QREPS);
       store.set('weights', WEIGHTS); store.set('questsDone', QDONE); store.set('activities', ACTS); store.set('myfoods', MYFOODS);
       saveS(); saveLog(); syncMeals(); closeSheet(); toast('Imported'); show('home'); } catch (e) { toast('Invalid backup'); } }; };
-  $('#btnClear').onclick = () => { if (confirm('Delete ALL logged food and settings?')) { LOG = []; CACHE = {}; WEIGHTS = []; store.set('weights', []); QDONE = {}; store.set('questsDone', {}); ACTS = []; store.set('activities', []); MYFOODS = {}; store.set('myfoods', {}); syncMeals(); S = JSON.parse(JSON.stringify(DEF_SETTINGS)); saveS(); saveLog(); store.set('cache', {}); show('home'); } };
+  $('#btnClear').onclick = () => { if (confirm('Delete ALL logged food and settings?')) { LOG = []; CACHE = {}; WEIGHTS = []; store.set('weights', []); QDONE = {}; store.set('questsDone', {}); ACTS = []; store.set('activities', []); MYFOODS = {}; store.set('myfoods', {}); QREPS = {}; store.set('questReps', {}); syncMeals(); S = JSON.parse(JSON.stringify(DEF_SETTINGS)); saveS(); saveLog(); store.set('cache', {}); show('home'); } };
 }
 
 /* ---------- nav ---------- */
 let current = 'home';
 window.show = v => { current = v; document.querySelectorAll('.view').forEach(x => x.classList.toggle('active', x.id === 'view-' + v));
   document.querySelectorAll('#tabs [data-view]').forEach(b => b.classList.toggle('active', b.dataset.view === v));
-  $('#fabScan').style.display = v === 'product' || v === 'settings' || v === 'weight' ? 'none' : ''; render(); window.scrollTo(0, 0); };
+ render(); window.scrollTo(0, 0); };
 function render() {
   const today = dayKey(Date.now());
   $('#dayLabel').textContent = viewDay === today ? 'Today' : new Date(viewDay + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
@@ -689,11 +790,12 @@ window.openBarcode = openBarcode; window.quickAdd = quickAdd; window.scan = scan
 
 document.addEventListener('DOMContentLoaded', () => {
   document.querySelectorAll('#tabs [data-view]').forEach(b => b.onclick = () => show(b.dataset.view));
-  $('#tabAdd').onclick = () => sheet(`<h3>Add food</h3><button class="btn primary" onclick="closeSheet();scan()">📷 Scan barcode</button>
-    <button class="btn" onclick="closeSheet();manualBarcodeG()">⌨️ Type barcode</button><button class="btn" onclick="closeSheet();quickAdd()">⚡ Quick add calories</button><button class="btn" onclick="closeSheet();quickLog()">↻ Log again / favourites</button><button class="btn" onclick="myFoods()">📒 My Foods</button><button class="btn" onclick="closeSheet();createFood()">✏️ Create food</button><button class="btn" data-close>Cancel</button>`);
-  $('#fabScan').onclick = scan; $('#prevDay').onclick = () => shiftDay(-1); $('#nextDay').onclick = () => shiftDay(1);
+  window.addMenu = () => sheet(`<h3>Add food</h3><button class="btn primary" onclick="closeSheet();scan()">📷 Scan barcode</button>
+    <button class="btn" onclick="closeSheet();manualBarcodeG()">⌨️ Type barcode</button><button class="btn" onclick="closeSheet();quickAdd()">⚡ Quick add calories</button><button class="btn" onclick="closeSheet();searchFood()">🔍 Search food by name</button><button class="btn" onclick="closeSheet();quickLog()">↻ Log again / favourites</button><button class="btn" onclick="myFoods()">📒 My Foods</button><button class="btn" onclick="closeSheet();createFood()">✏️ Create food</button><button class="btn" data-close>Cancel</button>`);
+  $('#navScan').onclick = scan; $('#prevDay').onclick = () => shiftDay(-1); $('#nextDay').onclick = () => shiftDay(1);
   $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
   bindSettings(); bindChart(); show('home'); scheduleReminders();
+  if (!S.setupDone && !LOG.length) setTimeout(setupGoal, 300);
   const C = window.Capacitor; if (C && C.Plugins && C.Plugins.App) C.Plugins.App.addListener('backButton', () => { if (!$('#sheet').classList.contains('hidden')) closeSheet(); else if (current !== 'home') show('home'); else C.Plugins.App.exitApp(); });
 });
 window.closeSheet = closeSheet; window.manualBarcodeG = () => manualBarcode();

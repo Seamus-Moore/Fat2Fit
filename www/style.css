@@ -2,7 +2,7 @@
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;color:var(--txt);font-family:"Rajdhani","Segoe UI",Roboto,system-ui,sans-serif;font-size:16px;letter-spacing:.02em}
 html{background:var(--bg);overflow-x:clip;overscroll-behavior:none}
-body{min-height:100vh;overflow-x:clip;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;padding:env(safe-area-inset-top) 0 calc(160px + env(safe-area-inset-bottom));
+body{min-height:100vh;overflow-x:clip;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;padding:env(safe-area-inset-top) 0 calc(104px + env(safe-area-inset-bottom));
  background:radial-gradient(ellipse at 50% -10%,rgba(60,90,255,.28),transparent 60%),radial-gradient(ellipse at 100% 100%,rgba(140,80,255,.18),transparent 55%),
  repeating-linear-gradient(0deg,rgba(79,195,255,.035) 0 1px,transparent 1px 4px),var(--bg);background-attachment:fixed}
 #topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;position:sticky;top:0;background:linear-gradient(var(--bg) 70%,transparent);z-index:5}
@@ -131,3 +131,12 @@ input,textarea{-webkit-user-select:text;user-select:text}
 .lvt{font-size:38px;font-weight:900;letter-spacing:.12em;color:var(--acc);text-shadow:var(--glow);margin:6px 0}
 .lvn{font-size:22px}.lvn b{color:#ffd84a;font-size:30px;text-shadow:0 0 12px #ffd84a}
 .lvbox .tag{display:inline-block;border:1px solid var(--line);padding:2px 12px;font-size:12px;letter-spacing:.3em;color:var(--acc)}
+.navscan{position:relative}
+.navscan i{display:flex;align-items:center;justify-content:center;width:62px;height:62px;margin-top:-30px;border-radius:50%;background:linear-gradient(135deg,#1e5cff,#4fc3ff);border:2px solid #9fe3ff;box-shadow:0 0 22px rgba(79,195,255,.8);animation:pulse 2.4s infinite}
+.navscan i svg{width:30px;height:30px;fill:#fff}
+#tabs button.navscan span{color:var(--acc)}
+.qa{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}
+.qa button{background:var(--card);border:1px solid var(--line);color:var(--txt);padding:10px 2px;font-family:inherit;font-size:18px;display:flex;flex-direction:column;align-items:center;gap:2px;min-height:58px}
+.qa button span{font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--mut)}
+.addtile{border:1px dashed var(--line)!important;border-left:1px dashed var(--line)!important;color:var(--acc);font-family:inherit;font-size:14px;letter-spacing:.1em;text-transform:uppercase;background:transparent!important;min-height:84px}
+.rp{background:var(--card2);border:1px solid var(--line);color:var(--acc);font-family:inherit;font-weight:800;padding:8px 10px;min-width:44px;min-height:40px;margin-left:4px}

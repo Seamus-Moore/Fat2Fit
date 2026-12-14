@@ -36,6 +36,7 @@
         <div><span class="muted">Left</span><b id="statLeft">0</b></div>
       </div>
     </div>
+    <div class="qa"><button onclick="searchFood()">🔍<span>Search</span></button><button onclick="quickLog()">↻<span>Again</span></button><button onclick="quickAdd()">⚡<span>Quick add</span></button><button onclick="addMenu()">➕<span>More</span></button></div>
     <div class="card wt" id="weightCard"></div>
     <div id="mealCards" class="grid"></div>
     <div id="widgets" class="grid"></div>
@@ -52,7 +53,7 @@
     <div class="card" id="actCard"></div>
     <div class="card" id="bossCard"></div>
     <div class="card" id="weekCard"></div>
-    <div class="card"><h3>Add your own quest</h3><div class="qadd"><input id="newQuest2" placeholder="e.g. 20 push-ups, 10k steps"><button class="btn sm primary" id="addQuest2">Add</button></div><p class="muted small">Your quests show up every day. Manage them in Settings.</p></div>
+    <div class="card"><h3>Add your own quest</h3><div class="qadd"><input id="newQuest2" placeholder="e.g. Burpees, 10k steps"><input id="newQuestReps" type="number" inputmode="numeric" placeholder="reps" style="width:76px"><button class="btn sm primary" id="addQuest2">Add</button></div><p class="muted small">Add a rep count to get a +1/+5 counter (e.g. Burpees ×20). Manage quests in Settings.</p></div>
   </section>
 
   <!-- WEIGHT TREND -->
@@ -65,6 +66,7 @@
 
   <!-- LOG -->
   <section id="view-log" class="view">
+    <div class="qa"><button onclick="searchFood()">🔍<span>Search</span></button><button onclick="quickLog()">↻<span>Again</span></button><button onclick="quickAdd()">⚡<span>Quick add</span></button><button onclick="addMenu()">➕<span>More</span></button></div>
     <div id="logList"></div>
   </section>
 
@@ -77,6 +79,7 @@
   <section id="view-settings" class="view">
     <div class="card">
       <h3>Goal &amp; units</h3>
+      <button class="btn primary" onclick="setupGoal()" style="margin:0 0 8px">🎯 Calculate my goal</button>
       <label class="row">Daily goal <span><input type="number" id="setGoal" inputmode="numeric"> <span id="goalUnit">Cal</span></span></label>
       <label class="row">Energy unit
         <select id="setUnit"><option value="kcal">Calories (Cal)</option><option value="kj">Kilojoules (kJ)</option></select>
@@ -122,23 +125,19 @@
       <h3>Data</h3>
       <button class="btn" id="btnExport">Export backup (copy)</button>
       <button class="btn" id="btnImport">Import backup (paste)</button>
+      <button class="btn" onclick="reportProblem()">🐞 Report a problem</button>
       <button class="btn danger" id="btnClear">Clear all data</button>
       <p class="muted small">Food data: Open Food Facts (open database, ODbL licence). Your data stays on this phone. <a href="privacy.html" style="color:var(--acc)">Privacy policy</a> · SS+ Fit v<span id="ver"></span></p>
     </div>
   </section>
 </main>
 
-<button id="fabScan" class="fab" aria-label="Scan barcode">
-  <svg viewBox="0 0 24 24"><path d="M3 5v4h2V5h4V3H5a2 2 0 0 0-2 2zm2 10H3v4a2 2 0 0 0 2 2h4v-2H5v-4zm14 4h-4v2h4a2 2 0 0 0 2-2v-4h-2v4zm0-16h-4v2h4v4h2V5a2 2 0 0 0-2-2zM7 7h2v10H7zm3 0h1v10h-1zm2 0h3v10h-3zm4 0h1v10h-1z"/></svg>
-  Scan
-</button>
-
 <nav id="tabs">
-  <button data-view="home" class="active">🏠<span>Home</span></button>
-  <button data-view="log">📋<span>Log</span></button>
-  <button data-view="quests">⚔️<span>Quests</span></button>
-  <button id="tabAdd">➕<span>Add</span></button>
-  <button data-view="settings">⚙️<span>Settings</span></button>
+  <button data-view="home" class="active" aria-label="Home">🏠<span>Home</span></button>
+  <button data-view="log" aria-label="Log">📋<span>Log</span></button>
+  <button id="navScan" class="navscan" aria-label="Scan barcode"><i><svg viewBox="0 0 24 24"><path d="M3 5v4h2V5h4V3H5a2 2 0 0 0-2 2zm2 10H3v4a2 2 0 0 0 2 2h4v-2H5v-4zm14 4h-4v2h4a2 2 0 0 0 2-2v-4h-2v4zm0-16h-4v2h4v4h2V5a2 2 0 0 0-2-2zM7 7h2v10H7zm3 0h1v10h-1zm2 0h3v10h-3zm4 0h1v10h-1z"/></svg></i><span>Scan</span></button>
+  <button data-view="quests" aria-label="Quests">⚔️<span>Quests</span></button>
+  <button data-view="settings" aria-label="Settings">⚙️<span>Settings</span></button>
 </nav>
 
 <div id="sheet" class="sheet hidden">
