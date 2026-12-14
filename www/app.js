@@ -4,7 +4,7 @@
 (function () { const push = m => { try { const L = JSON.parse(localStorage.getItem('f2f_errors') || '[]'); L.push({ t: new Date().toISOString(), m: String(m).slice(0, 400) }); localStorage.setItem('f2f_errors', JSON.stringify(L.slice(-20))); } catch (e) {} };
   window.addEventListener('error', e => push((e.message || 'error') + ' @' + (e.lineno || '?')));
   window.addEventListener('unhandledrejection', e => push('promise: ' + (e.reason && e.reason.message || e.reason))); })();
-const VERSION = '0.9.0';
+const VERSION = '0.9.1';
 const KJ = 4.184;
 const BASE_MEALS = [
   { id: 'breakfast', name: 'Breakfast', ico: '🌅' },
@@ -76,7 +76,7 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const r1 = n => Math.round(n * 10) / 10;
 const dayKey = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
-let viewDay = dayKey(Date.now());
+let viewDay = dayKey(Date.now()), followToday = true;
 const energy = kcal => S.unit === 'kj' ? Math.round(kcal * KJ) : Math.round(kcal);
 const eu = () => S.unit === 'kj' ? 'kJ' : 'Cal';
 const fmtTime = ts => new Date(ts).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
@@ -609,7 +609,7 @@ window.logWeight = () => {
   $('#wGo').onclick = () => {
     const kg = parseFloat($('#wKg').value), g = parseFloat($('#wGoal').value);
     if (!(kg > 20 && kg < 400)) return toast('Enter weight in kg');
-    const tk = dayKey(Date.now()); WEIGHTS = WEIGHTS.filter(w => dayKey(w.ts) !== tk); WEIGHTS.push({ ts: Date.now(), kg: r1(kg) }); WEIGHTS.sort((a, b) => a.ts - b.ts); store.set('weights', WEIGHTS);
+    WEIGHTS.push({ ts: stampFor(viewDay), kg: r1(kg) }); WEIGHTS.sort((a, b) => a.ts - b.ts); store.set('weights', WEIGHTS);
     if (S.startKg == null) S.startKg = r1(kg);
     if (g > 20 && g < 400) S.goalKg = r1(g);
     saveS(); closeSheet(); toast(`Weight logged: ${r1(kg)} kg`); render();
@@ -624,16 +624,21 @@ function weightView() {
   const last = pts[pts.length - 1];
   $('#wtHead').innerHTML = `<div class="meal-h"><h3>Weight trend</h3><button class="btn sm primary" onclick="logWeight()">+ Log</button></div>
     <div class="wv">${last ? last.kg.toFixed(1) : '--'}<span> / ${S.goalKg ? S.goalKg.toFixed(1) : '--'} KG</span></div>
-    <div class="seg" id="wRange" style="margin-top:10px">${[['7', '1W'], ['30', '1M'], ['90', '3M'], ['365', '1Y'], ['0', 'All']].map(r => `<button data-r="${r[0]}">${r[1]}</button>`).join('')}</div>
+    <div class="seg" id="wRange" style="margin-top:10px">${[['-1', 'Fit'], ['7', '1W'], ['30', '1M'], ['90', '3M'], ['365', '1Y'], ['0', 'All']].map(r => `<button data-r="${r[0]}">${r[1]}</button>`).join('')}</div>
     <p class="muted small" style="margin:6px 0 0">Pinch or scroll to zoom, drag to move. Zoom right in to see each day.</p>`;
-  $('#wList').innerHTML = pts.length ? pts.slice().reverse().map(w => `<div class="item"><div class="ph">⚖️</div><div class="nm"><b>${w.kg.toFixed(1)} kg</b><span class="muted small">${new Date(w.ts).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })}</span></div><button class="del" onclick="delWeight(${w.ts})">✕</button></div>`).join('') : '<div class="empty">No weights yet. Tap + Log.</div>';
+  $('#wList').innerHTML = pts.length ? pts.slice().reverse().map(w => `<div class="item"><div class="ph">⚖️</div><div class="nm"><b>${w.kg.toFixed(1)} kg</b><span class="muted small">${new Date(w.ts).toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' })} · ${fmtTime(w.ts)}</span></div><button class="del" onclick="delWeight(${w.ts})">✕</button></div>`).join('') : '<div class="empty">No weights yet. Tap + Log.</div>';
   document.querySelectorAll('#wRange button').forEach(b => b.onclick = () => { setRange(+b.dataset.r); });
-  if (!WV) setRange(30); else drawChart();
+  setRange(WV && WV._days !== undefined ? WV._days : -1);
 }
 function setRange(days) {
   const pts = WEIGHTS, now = Date.now() + DAY * 0.5;
-  if (!days) { const first = pts.length ? Math.min(...pts.map(w => w.ts)) : now - 30 * DAY; WV = { t0: first - DAY, t1: now }; }
+  if (days === -1) { // fit to data
+    if (!pts.length) { WV = { t0: now - 30 * DAY, t1: now }; }
+    else { const a = Math.min(...pts.map(w => w.ts)), b = Math.max(...pts.map(w => w.ts)), span = Math.max(b - a, 6 * 3600000), pad = span * 0.15;
+      WV = { t0: a - pad, t1: b + pad }; } }
+  else if (!days) { const first = pts.length ? Math.min(...pts.map(w => w.ts)) : now - 30 * DAY; WV = { t0: first - DAY, t1: now }; }
   else WV = { t0: now - days * DAY, t1: now };
+  WV._days = days;
   document.querySelectorAll('#wRange button').forEach(b => b.classList.toggle('on', +b.dataset.r === days));
   drawChart();
 }
@@ -654,33 +659,41 @@ function drawChart() {
   // y grid
   const ystep = (hi - lo) > 20 ? 5 : (hi - lo) > 8 ? 2 : (hi - lo) > 4 ? 1 : 0.5;
   for (let v = Math.ceil(lo / ystep) * ystep; v <= hi; v += ystep) { const y = Y(v); c.beginPath(); c.moveTo(pad.l, y); c.lineTo(W - pad.r, y); c.stroke(); c.textAlign = 'right'; c.fillText(v.toFixed(ystep < 1 ? 1 : 0), pad.l - 6, y + 4); }
-  // x ticks: daily when zoomed in
-  const span = (WV.t1 - WV.t0) / DAY, step = span <= 16 ? 1 : span <= 45 ? 7 : span <= 200 ? 30 : 91;
-  const d0 = new Date(WV.t0); d0.setHours(0, 0, 0, 0);
+  // x ticks: hours when inside a day or two, daily when zoomed in, then weeks / months
+  const span = (WV.t1 - WV.t0) / DAY;
   c.textAlign = 'center';
+  if (span <= 2) {
+    const hs = span <= 0.5 ? 1 : span <= 1 ? 3 : 6, h0 = new Date(WV.t0); h0.setMinutes(0, 0, 0);
+    for (let t = h0.getTime(); t <= WV.t1; t += 3600000) { const d = new Date(t); if (d.getHours() % hs) continue; const x = X(t); if (x < pad.l || x > W - pad.r) continue;
+      c.beginPath(); c.moveTo(x, pad.t); c.lineTo(x, H - pad.b); c.stroke();
+      c.fillText(d.getHours() === 0 ? d.getDate() + '/' + (d.getMonth() + 1) : d.toLocaleTimeString('en-AU', { hour: 'numeric' }).replace(' ', ''), x, H - 8); }
+  } else {
+  const step = span <= 16 ? 1 : span <= 45 ? 7 : span <= 200 ? 30 : 91;
+  const d0 = new Date(WV.t0); d0.setHours(0, 0, 0, 0);
   for (let t = d0.getTime(); t <= WV.t1; t += DAY) {
     const d = new Date(t); if (step === 7 && d.getDay() !== 1) continue; if (step >= 30 && d.getDate() !== 1) continue; if (step === 91 && d.getMonth() % 3) continue;
     const x = X(t); if (x < pad.l || x > W - pad.r) continue;
     c.beginPath(); c.moveTo(x, pad.t); c.lineTo(x, H - pad.b); c.stroke();
     c.fillText(step === 1 ? d.toLocaleDateString('en-AU', { weekday: 'narrow' }) + d.getDate() : step < 30 ? d.getDate() + '/' + (d.getMonth() + 1) : d.toLocaleDateString('en-AU', { month: 'short' }), x, H - 8);
-  }
+  } }
   // goal line
   if (S.goalKg) { c.setLineDash([5, 5]); c.strokeStyle = gold; c.beginPath(); c.moveTo(pad.l, Y(S.goalKg)); c.lineTo(W - pad.r, Y(S.goalKg)); c.stroke(); c.setLineDash([]); c.fillStyle = gold; c.textAlign = 'left'; c.fillText('goal ' + S.goalKg.toFixed(1), pad.l + 4, Y(S.goalKg) - 5); }
   // line + points
   c.save(); c.beginPath(); c.rect(pad.l, 0, pw, H); c.clip();
   c.strokeStyle = acc; c.lineWidth = 2.5; c.shadowColor = acc; c.shadowBlur = 8; c.beginPath();
   vis.forEach((p, i) => { const x = X(p.ts), y = Y(p.kg); i ? c.lineTo(x, y) : c.moveTo(x, y); }); c.stroke(); c.shadowBlur = 0;
-  const r = span <= 45 ? 4 : 2.5; c.fillStyle = '#dcecff';
+  const r = vis.length < 3 ? 6 : span <= 45 ? 4 : 2.5; c.fillStyle = gold;
   vis.forEach(p => { c.beginPath(); c.arc(X(p.ts), Y(p.kg), r, 0, 7); c.fill(); });
   if (hoverPt) { const x = X(hoverPt.ts), y = Y(hoverPt.kg); c.fillStyle = acc; c.beginPath(); c.arc(x, y, 6, 0, 7); c.fill();
     const lbl = hoverPt.kg.toFixed(1) + ' kg · ' + new Date(hoverPt.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
     c.font = 'bold 12px system-ui, sans-serif'; const tw = c.measureText(lbl).width + 14, bx = Math.min(Math.max(x - tw / 2, pad.l), W - pad.r - tw);
     c.fillStyle = 'rgba(5,11,24,.95)'; c.fillRect(bx, Math.max(2, y - 34), tw, 22); c.strokeStyle = acc; c.strokeRect(bx, Math.max(2, y - 34), tw, 22); c.fillStyle = '#dcecff'; c.textAlign = 'left'; c.fillText(lbl, bx + 7, Math.max(2, y - 34) + 15); }
   c.restore();
+  if (vis.length < 2) { c.fillStyle = mut; c.textAlign = 'center'; c.font = '13px system-ui, sans-serif'; c.fillText(vis.length ? 'Log another weight to start your trend line' : 'No weights in this range', W / 2, pad.t + 18); }
   cv._map = { X, pad, pw, pts: vis };
 }
 function zoomAt(fx, factor) { // fx = 0..1 position in plot
-  const span = WV.t1 - WV.t0, ns = Math.min(Math.max(span * factor, 3 * DAY), 3650 * DAY), tc = WV.t0 + span * fx;
+  const span = WV.t1 - WV.t0, ns = Math.min(Math.max(span * factor, 0.25 * DAY), 3650 * DAY), tc = WV.t0 + span * fx;
   WV = { t0: tc - ns * fx, t1: tc + ns * (1 - fx) }; document.querySelectorAll('#wRange button').forEach(b => b.classList.remove('on')); drawChart();
 }
 function bindChart() {
@@ -778,11 +791,12 @@ window.show = v => { current = v; document.querySelectorAll('.view').forEach(x =
  render(); window.scrollTo(0, 0); };
 function render() {
   const today = dayKey(Date.now());
+  if (followToday) viewDay = today;
   $('#dayLabel').textContent = viewDay === today ? 'Today' : new Date(viewDay + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
   $('#topbar').style.visibility = current === 'settings' || current === 'product' || current === 'weight' ? 'hidden' : '';
   if (current === 'home' || current === 'quests') renderHome(); else if (current === 'weight') weightView(); else if (current === 'log') renderLog(); else if (current === 'settings') renderSettings();
 }
-function shiftDay(n) { const d = new Date(viewDay + 'T12:00'); d.setDate(d.getDate() + n); viewDay = dayKey(d); render(); }
+function shiftDay(n) { const d = new Date(viewDay + 'T12:00'); d.setDate(d.getDate() + n); viewDay = dayKey(d); followToday = viewDay === dayKey(Date.now()); render(); }
 function sheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden');
   $('#sheetBody').querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheet); }
 function closeSheet() { if (window._camStop) { window._camStop(); window._camStop = null; } $('#sheet').classList.add('hidden'); }
@@ -796,6 +810,8 @@ document.addEventListener('DOMContentLoaded', () => {
   $('#sheet').onclick = e => { if (e.target.id === 'sheet') closeSheet(); };
   bindSettings(); bindChart(); show('home'); scheduleReminders();
   if (!S.setupDone && !LOG.length) setTimeout(setupGoal, 300);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) render(); });
+  { const W0 = window.Capacitor; if (W0 && W0.Plugins && W0.Plugins.App) W0.Plugins.App.addListener('resume', () => render()); }
   const C = window.Capacitor; if (C && C.Plugins && C.Plugins.App) C.Plugins.App.addListener('backButton', () => { if (!$('#sheet').classList.contains('hidden')) closeSheet(); else if (current !== 'home') show('home'); else C.Plugins.App.exitApp(); });
 });
 window.closeSheet = closeSheet; window.manualBarcodeG = () => manualBarcode();
