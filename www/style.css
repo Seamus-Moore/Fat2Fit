@@ -1,8 +1,8 @@
 :root{--bg:#05070d;--card:rgba(10,20,40,.72);--card2:rgba(30,60,110,.28);--line:rgba(94,200,255,.35);--txt:#dcecff;--mut:#7d93b3;--acc:#4fc3ff;--acc2:#8b7bff;--glow:0 0 12px rgba(79,195,255,.55),0 0 28px rgba(79,195,255,.2);--warn:#ff4d6d;--b:#ffb347;--l:#4fffb0;--d:#a27bff;--s:#ff5fd2;--dr:#4fc3ff}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
 html,body{margin:0;color:var(--txt);font-family:"Rajdhani","Segoe UI",Roboto,system-ui,sans-serif;font-size:16px;letter-spacing:.02em}
-html{background:var(--bg);overflow-x:hidden;overscroll-behavior:none}
-body{min-height:100vh;overflow-x:hidden;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;padding:env(safe-area-inset-top) 0 calc(160px + env(safe-area-inset-bottom));
+html{background:var(--bg);overflow-x:clip;overscroll-behavior:none}
+body{min-height:100vh;overflow-x:clip;overscroll-behavior:none;touch-action:manipulation;-webkit-user-select:none;user-select:none;padding:env(safe-area-inset-top) 0 calc(160px + env(safe-area-inset-bottom));
  background:radial-gradient(ellipse at 50% -10%,rgba(60,90,255,.28),transparent 60%),radial-gradient(ellipse at 100% 100%,rgba(140,80,255,.18),transparent 55%),
  repeating-linear-gradient(0deg,rgba(79,195,255,.035) 0 1px,transparent 1px 4px),var(--bg);background-attachment:fixed}
 #topbar{display:flex;align-items:center;justify-content:space-between;padding:12px 14px;position:sticky;top:0;background:linear-gradient(var(--bg) 70%,transparent);z-index:5}
@@ -90,7 +90,7 @@ textarea{min-height:120px}
 .cam-line{position:absolute;left:8%;right:8%;top:50%;height:2px;background:var(--warn);box-shadow:0 0 12px var(--warn)}
 .wt-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
 .wt .t{font-size:12px;color:var(--mut);text-transform:uppercase;letter-spacing:.14em}
-.wv{font-size:30px;font-weight:800;text-shadow:var(--glow)}.wv span{font-size:18px;color:var(--mut);font-weight:700}
+.wv{white-space:nowrap;font-size:clamp(24px,7vw,30px);font-weight:800;text-shadow:var(--glow)}.wv span{font-size:18px;color:var(--mut);font-weight:700}
 .btn.sm{width:auto;margin:0;padding:10px 14px;font-size:13px}
 .grade{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;font-size:clamp(110px,38vw,170px);font-weight:900;font-style:italic;letter-spacing:-.06em;line-height:1;color:color-mix(in srgb,var(--gc,#4fc3ff) 22%,transparent);-webkit-text-stroke:3px var(--gc,#4fc3ff);opacity:.9;transform:skewX(-8deg);filter:drop-shadow(0 0 10px var(--gc,#4fc3ff));pointer-events:none;user-select:none}
 .grade.big2{font-size:clamp(80px,28vw,130px)}

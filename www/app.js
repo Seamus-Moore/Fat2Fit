@@ -500,8 +500,9 @@ function renderWeight() {
     bar = `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`;
     sub = Math.abs(cur - goal) < 0.05 ? 'GOAL REACHED' : `${f(Math.abs(cur - goal))} kg to go${start != null ? ' · started ' + f(start) + ' kg' : ''}`;
   } else if (cur != null) sub = 'Set a goal weight in Settings';
-  el.innerHTML = `<div class="wt-top"><div onclick="show('weight')" style="cursor:pointer;flex:1"><div class="t">⚖️ Weight · <span style="color:var(--acc)">trend ›</span></div><div class="wv">${f(cur)}<span> / ${f(goal)} KG</span></div></div>
-    <button class="btn sm primary" onclick="logWeight()">+ Log</button></div>${bar}<div class="muted small" style="margin-top:6px">${sub}${last ? ' · last ' + new Date(last.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : ''}</div>`;
+  el.innerHTML = `<div onclick="show('weight')" style="cursor:pointer"><div class="t">⚖️ Weight</div><div class="wv">${f(cur)}<span> / ${f(goal)} KG</span></div></div>
+    ${bar}<div class="muted small" style="margin-top:6px">${sub}${last ? ' · last ' + new Date(last.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : ''}</div>
+    <div class="two" style="margin-top:10px"><button class="btn sm" style="width:100%" onclick="show('weight')">📈 Trend</button><button class="btn sm primary" style="width:100%" onclick="logWeight()">+ Log weight</button></div>`;
 }
 window.logWeight = () => {
   const last = WEIGHTS[WEIGHTS.length - 1];
