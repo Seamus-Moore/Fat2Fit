@@ -1,0 +1,12 @@
+{
+  "appId": "com.seamusmoore.fat2fit",
+  "appName": "Fat2Fit",
+  "webDir": "www",
+  "backgroundColor": "#05070d",
+  "plugins": {
+    "CapacitorHttp": { "enabled": true }
+  },
+  "android": {
+    "backgroundColor": "#05070d"
+  }
+}

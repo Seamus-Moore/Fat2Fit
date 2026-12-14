@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en-AU">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f1419">
+<title>Fat2Fit</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header id="topbar">
+  <button id="prevDay" class="icon" aria-label="Previous day">‹</button>
+  <div id="dayLabel">Today</div>
+  <button id="nextDay" class="icon" aria-label="Next day">›</button>
+</header>
+
+<main>
+  <!-- HOME -->
+  <section id="view-home" class="view active">
+    <div class="card sys" id="questCard"></div>
+    <div class="card hero">
+      <div class="ring-wrap">
+        <svg viewBox="0 0 120 120" class="ring">
+          <circle cx="60" cy="60" r="52" class="ring-bg"/>
+          <circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg"/>
+        </svg>
+        <div class="ring-text">
+          <div id="heroNum" class="big">0</div>
+          <div id="heroLabel" class="muted">remaining</div>
+        </div>
+      </div>
+      <div class="hero-stats">
+        <div><span class="muted">Goal</span><b id="statGoal">0</b></div>
+        <div><span class="muted">Logged</span><b id="statLogged">0</b></div>
+        <div><span class="muted">Left</span><b id="statLeft">0</b></div>
+      </div>
+    </div>
+    <div id="mealCards" class="grid"></div>
+    <div id="widgets" class="grid"></div>
+    <div class="card" id="recentCard">
+      <h3>Recent</h3>
+      <div id="recentList"></div>
+    </div>
+  </section>
+
+  <!-- LOG -->
+  <section id="view-log" class="view">
+    <div id="logList"></div>
+  </section>
+
+  <!-- PRODUCT -->
+  <section id="view-product" class="view">
+    <div class="card" id="productCard"></div>
+  </section>
+
+  <!-- SETTINGS -->
+  <section id="view-settings" class="view">
+    <div class="card">
+      <h3>Goal &amp; units</h3>
+      <label class="row">Daily goal <span><input type="number" id="setGoal" inputmode="numeric"> <span id="goalUnit">kcal</span></span></label>
+      <label class="row">Energy unit
+        <select id="setUnit"><option value="kcal">Calories (kcal)</option><option value="kj">Kilojoules (kJ)</option></select>
+      </label>
+      <label class="row">Big number shows
+        <select id="setHero"><option value="remaining">Remaining</option><option value="consumed">Logged total</option><option value="percent">% of goal</option></select>
+      </label>
+      <label class="row">Water goal (mL) <input type="number" id="setWater" inputmode="numeric"></label>
+    </div>
+    <div class="card">
+      <h3>Home page</h3>
+      <p class="muted small">Choose what appears on the home page.</p>
+      <div id="setMeals"></div>
+      <div id="setWidgets"></div>
+      <label class="row">Show recent items <input type="checkbox" id="setRecent"></label>
+    </div>
+    <div class="card">
+      <h3>Meal times (auto-pick when logging)</h3>
+      <label class="row">Breakfast until <input type="time" id="tBreakfast"></label>
+      <label class="row">Lunch until <input type="time" id="tLunch"></label>
+      <label class="row">Dinner until <input type="time" id="tDinner"></label>
+      <p class="muted small">Later than dinner counts as Snacks. Drinks auto-detect from mL / beverage category.</p>
+    </div>
+    <div class="card">
+      <h3>Data</h3>
+      <button class="btn" id="btnExport">Export backup (copy)</button>
+      <button class="btn" id="btnImport">Import backup (paste)</button>
+      <button class="btn danger" id="btnClear">Clear all data</button>
+      <p class="muted small">Food data: Open Food Facts (open database, includes Australian products). Fat2Fit v<span id="ver"></span></p>
+    </div>
+  </section>
+</main>
+
+<button id="fabScan" class="fab" aria-label="Scan barcode">
+  <svg viewBox="0 0 24 24"><path d="M3 5v4h2V5h4V3H5a2 2 0 0 0-2 2zm2 10H3v4a2 2 0 0 0 2 2h4v-2H5v-4zm14 4h-4v2h4a2 2 0 0 0 2-2v-4h-2v4zm0-16h-4v2h4v4h2V5a2 2 0 0 0-2-2zM7 7h2v10H7zm3 0h1v10h-1zm2 0h3v10h-3zm4 0h1v10h-1z"/></svg>
+  Scan
+</button>
+
+<nav id="tabs">
+  <button data-view="home" class="active">🏠<span>Home</span></button>
+  <button data-view="log">📋<span>Log</span></button>
+  <button id="tabAdd">➕<span>Add</span></button>
+  <button data-view="settings">⚙️<span>Settings</span></button>
+</nav>
+
+<div id="sheet" class="sheet hidden">
+  <div class="sheet-body" id="sheetBody"></div>
+</div>
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
