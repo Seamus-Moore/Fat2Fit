@@ -1,6 +1,6 @@
 {
   "name": "fat2fit",
-  "version": "0.1.0",
+  "version": "0.7.0",
   "private": true,
   "description": "Fat2Fit - barcode calorie tracker (Australia, metric, Open Food Facts)",
   "scripts": {
