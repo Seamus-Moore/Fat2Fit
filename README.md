@@ -2,6 +2,8 @@
 
 **Scan. Log. Level up.** An Australian calorie and fitness tracker for Android that turns every day into a quest.
 
+[![Support me on Ko-fi](https://img.shields.io/badge/Ko--fi-Support%20SS%2B%20Fit-ff5e5b?logo=ko-fi&logoColor=white)](https://ko-fi.com/silentkinfe)
+
 <p>
 <img src="docs/screenshots/01_home.png" width="200">
 <img src="docs/screenshots/03_quests.png" width="200">
@@ -9,7 +11,7 @@
 <img src="docs/screenshots/06_search.png" width="200">
 </p>
 
-> Version **0.9.1** · Android (Capacitor 9) · All data stays on the phone · Food data from [Open Food Facts](https://world.openfoodfacts.org) (ODbL)
+> Version **0.9.2** · Android (Capacitor 9) · All data stays on the phone · Food data from [Open Food Facts](https://world.openfoodfacts.org) (ODbL)
 
 ## Features
 
@@ -32,6 +34,10 @@
 
 **Other**
 - Customisable Home (cards, nutrient widgets, big-number mode), daily **reminders** (phone only), backup export/import, **🐞 Report a problem** log, [privacy policy](www/privacy.html).
+- **☕ Support on Ko-fi** button in Settings (GitHub/sideload APK only; it is removed automatically from the Google Play build to follow Play's payments policy).
+
+## Support the project
+SS+ Fit is free, private and ad-free. If it helps you grind, you can buy me a coffee: **[ko-fi.com/silentkinfe](https://ko-fi.com/silentkinfe)** ☕
 
 ## Install on your phone
 1. On your phone, open **Releases** for this repo (sign in to GitHub).
@@ -49,7 +55,7 @@
 | `www/index.html`, `www/style.css`, `www/app.js` | The whole app: plain HTML/CSS/JS, no framework |
 | `www/privacy.html` | Privacy policy |
 | `capacitor.config.json`, `package.json` | Capacitor 9 setup and plugins (barcode scanning, app, local notifications) |
-| `.github/workflows/build-apk.yml` | Cloud build: debug APK every push, plus a signed Google Play `.aab` when the upload-key secrets exist |
+| `.github/workflows/build-apk.yml` | Cloud build: debug APK every push, plus a signed Google Play `.aab` (Ko-fi link switched off) when the upload-key secrets exist |
 | `tools/make_icons.py` | Draws the gold S-rank hexagon icon and splash |
 | `tools/debug.keystore.b64` | Fixed debug signing key so APK updates install over the old app |
 | `docs/screenshots/` | Screenshots used in this README |
@@ -68,6 +74,7 @@
 - [ ] Host the privacy policy at a public URL
 - [ ] Closed test with at least 12 testers for 14 days (new personal accounts)
 - [ ] Store listing: icon 512, feature graphic 1024×500, phone screenshots, Health & Fitness, data safety (no data collected), health apps declaration
+- [ ] Do not add personal tip or donation links inside the Play build (the workflow strips the Ko-fi button automatically)
 
 Full details are in the project bible PDF (kept with the project files) and in [CHANGELOG.md](CHANGELOG.md).
 

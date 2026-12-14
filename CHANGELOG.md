@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.9.2
+- ☕ **Support on Ko-fi** button in Settings (ko-fi.com/silentkinfe). The Google Play bundle build switches it off automatically (Play payments policy), while the GitHub APK keeps it.
+
 ## 0.9.1
 - **Weight fix:** every weigh-in is kept with its time. It used to replace same-day entries, so the graph had nothing to plot. Weights log on the viewed day.
 - Weight graph opens **fitted to your data** (new Fit button) and zooms down to hours.
