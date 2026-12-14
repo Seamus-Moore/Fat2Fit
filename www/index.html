@@ -50,8 +50,17 @@
     <div class="card stat" id="statCard"></div>
     <div class="card sys" id="questCard"></div>
     <div class="card" id="actCard"></div>
+    <div class="card" id="bossCard"></div>
     <div class="card" id="weekCard"></div>
     <div class="card"><h3>Add your own quest</h3><div class="qadd"><input id="newQuest2" placeholder="e.g. 20 push-ups, 10k steps"><button class="btn sm primary" id="addQuest2">Add</button></div><p class="muted small">Your quests show up every day. Manage them in Settings.</p></div>
+  </section>
+
+  <!-- WEIGHT TREND -->
+  <section id="view-weight" class="view">
+    <button class="btn sm" onclick="show('home')" style="margin:12px 0">← Back</button>
+    <div class="card" id="wtHead"></div>
+    <div class="card" style="padding:8px"><canvas id="wChart" style="width:100%;height:280px;display:block;touch-action:none"></canvas></div>
+    <div class="card"><h3>Entries</h3><div id="wList"></div></div>
   </section>
 
   <!-- LOG -->
@@ -76,6 +85,8 @@
         <select id="setHero"><option value="remaining">Remaining</option><option value="consumed">Logged total</option><option value="percent">% of goal</option></select>
       </label>
       <label class="row">Water goal (mL) <input type="number" id="setWater" inputmode="numeric"></label>
+      <label class="row">Protein goal (g) <input type="number" id="setProtein" inputmode="numeric"></label>
+      <label class="row">Weekly boss (active min) <input type="number" id="setBoss" inputmode="numeric"></label>
       <label class="row">Start weight (kg) <input type="number" id="setStartKg" inputmode="decimal" step="0.1"></label>
       <label class="row">Goal weight (kg) <input type="number" id="setGoalKg" inputmode="decimal" step="0.1"></label>
     </div>
@@ -83,6 +94,7 @@
       <h3>Home page</h3>
       <p class="muted small">Choose what appears on the home page.</p>
       <div id="setMeals"></div>
+      <div class="row"><input id="newCatIco" placeholder="🥫" maxlength="4" style="width:56px;text-align:center"><input id="newCat" placeholder="New category, e.g. Sauces" maxlength="24" style="flex:1"><button class="btn sm" id="addCat">Add</button></div>
       <div id="setWidgets"></div>
       <label class="row">Show weight tracker <input type="checkbox" id="setShowWeight"></label>
       <label class="row">Show recent items <input type="checkbox" id="setRecent"></label>
@@ -92,6 +104,12 @@
       <p class="muted small">Daily tasks that raise your grade and XP.</p>
       <div id="setQuests"></div>
       <div class="row"><input id="newQuest" placeholder="Add your own, e.g. 20 push-ups" style="flex:1"><button class="btn sm" id="addQuest">Add</button></div>
+    </div>
+    <div class="card" id="remindRow">
+      <h3>Reminders</h3>
+      <label class="row">Daily reminders <input type="checkbox" id="setRemind"></label>
+      <label class="row">New quest alert <input type="time" id="tRemQuest"></label>
+      <label class="row">Log dinner nudge (skipped if logged) <input type="time" id="tRemDinner"></label>
     </div>
     <div class="card">
       <h3>Meal times (auto-pick when logging)</h3>
@@ -105,7 +123,7 @@
       <button class="btn" id="btnExport">Export backup (copy)</button>
       <button class="btn" id="btnImport">Import backup (paste)</button>
       <button class="btn danger" id="btnClear">Clear all data</button>
-      <p class="muted small">Food data: Open Food Facts (open database, includes Australian products). SS+ Fit v<span id="ver"></span></p>
+      <p class="muted small">Food data: Open Food Facts (open database, ODbL licence). Your data stays on this phone. <a href="privacy.html" style="color:var(--acc)">Privacy policy</a> · SS+ Fit v<span id="ver"></span></p>
     </div>
   </section>
 </main>
@@ -127,6 +145,7 @@
   <div class="sheet-body" id="sheetBody"></div>
 </div>
 <div id="toast" class="toast hidden"></div>
+<div id="lvup" class="lvup hidden"></div>
 
 <script src="app.js"></script>
 </body>
