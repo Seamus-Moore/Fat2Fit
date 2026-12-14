@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0f1419">
-<title>Fat2Fit</title>
+<meta name="theme-color" content="#05070d">
+<title>SS+ Fit</title>
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -17,16 +17,17 @@
 <main>
   <!-- HOME -->
   <section id="view-home" class="view active">
-    <div class="card sys" id="questCard"></div>
     <div class="card hero">
       <div class="ring-wrap">
         <svg viewBox="0 0 120 120" class="ring">
           <circle cx="60" cy="60" r="52" class="ring-bg"/>
           <circle cx="60" cy="60" r="52" class="ring-fg" id="ringFg"/>
         </svg>
+        <div class="grade" id="gradeMark">F</div>
         <div class="ring-text">
           <div id="heroNum" class="big">0</div>
           <div id="heroLabel" class="muted">remaining</div>
+          <div id="gradeTag" class="grade-tag"></div>
         </div>
       </div>
       <div class="hero-stats">
@@ -35,12 +36,22 @@
         <div><span class="muted">Left</span><b id="statLeft">0</b></div>
       </div>
     </div>
+    <div class="card wt" id="weightCard"></div>
     <div id="mealCards" class="grid"></div>
     <div id="widgets" class="grid"></div>
     <div class="card" id="recentCard">
       <h3>Recent</h3>
       <div id="recentList"></div>
     </div>
+  </section>
+
+  <!-- QUESTS -->
+  <section id="view-quests" class="view">
+    <div class="card stat" id="statCard"></div>
+    <div class="card sys" id="questCard"></div>
+    <div class="card" id="actCard"></div>
+    <div class="card" id="weekCard"></div>
+    <div class="card"><h3>Add your own quest</h3><div class="qadd"><input id="newQuest2" placeholder="e.g. 20 push-ups, 10k steps"><button class="btn sm primary" id="addQuest2">Add</button></div><p class="muted small">Your quests show up every day. Manage them in Settings.</p></div>
   </section>
 
   <!-- LOG -->
@@ -57,21 +68,30 @@
   <section id="view-settings" class="view">
     <div class="card">
       <h3>Goal &amp; units</h3>
-      <label class="row">Daily goal <span><input type="number" id="setGoal" inputmode="numeric"> <span id="goalUnit">kcal</span></span></label>
+      <label class="row">Daily goal <span><input type="number" id="setGoal" inputmode="numeric"> <span id="goalUnit">Cal</span></span></label>
       <label class="row">Energy unit
-        <select id="setUnit"><option value="kcal">Calories (kcal)</option><option value="kj">Kilojoules (kJ)</option></select>
+        <select id="setUnit"><option value="kcal">Calories (Cal)</option><option value="kj">Kilojoules (kJ)</option></select>
       </label>
       <label class="row">Big number shows
         <select id="setHero"><option value="remaining">Remaining</option><option value="consumed">Logged total</option><option value="percent">% of goal</option></select>
       </label>
       <label class="row">Water goal (mL) <input type="number" id="setWater" inputmode="numeric"></label>
+      <label class="row">Start weight (kg) <input type="number" id="setStartKg" inputmode="decimal" step="0.1"></label>
+      <label class="row">Goal weight (kg) <input type="number" id="setGoalKg" inputmode="decimal" step="0.1"></label>
     </div>
     <div class="card">
       <h3>Home page</h3>
       <p class="muted small">Choose what appears on the home page.</p>
       <div id="setMeals"></div>
       <div id="setWidgets"></div>
+      <label class="row">Show weight tracker <input type="checkbox" id="setShowWeight"></label>
       <label class="row">Show recent items <input type="checkbox" id="setRecent"></label>
+    </div>
+    <div class="card">
+      <h3>Side quests</h3>
+      <p class="muted small">Daily tasks that raise your grade and XP.</p>
+      <div id="setQuests"></div>
+      <div class="row"><input id="newQuest" placeholder="Add your own, e.g. 20 push-ups" style="flex:1"><button class="btn sm" id="addQuest">Add</button></div>
     </div>
     <div class="card">
       <h3>Meal times (auto-pick when logging)</h3>
@@ -85,7 +105,7 @@
       <button class="btn" id="btnExport">Export backup (copy)</button>
       <button class="btn" id="btnImport">Import backup (paste)</button>
       <button class="btn danger" id="btnClear">Clear all data</button>
-      <p class="muted small">Food data: Open Food Facts (open database, includes Australian products). Fat2Fit v<span id="ver"></span></p>
+      <p class="muted small">Food data: Open Food Facts (open database, includes Australian products). SS+ Fit v<span id="ver"></span></p>
     </div>
   </section>
 </main>
@@ -98,6 +118,7 @@
 <nav id="tabs">
   <button data-view="home" class="active">🏠<span>Home</span></button>
   <button data-view="log">📋<span>Log</span></button>
+  <button data-view="quests">⚔️<span>Quests</span></button>
   <button id="tabAdd">➕<span>Add</span></button>
   <button data-view="settings">⚙️<span>Settings</span></button>
 </nav>

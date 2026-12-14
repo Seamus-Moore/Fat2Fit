@@ -1,6 +1,6 @@
-/* Fat2Fit v0.1 — barcode calorie tracker (Open Food Facts). Plain JS, no bundler. */
+/* SS+ Fit (project Fat2Fit) — barcode calorie tracker (Open Food Facts). Plain JS, no bundler. */
 'use strict';
-const VERSION = '0.1.0';
+const VERSION = '0.6.0';
 const KJ = 4.184;
 const MEALS = [
   { id: 'breakfast', name: 'Breakfast', ico: '🌅' },
@@ -29,7 +29,7 @@ const DEF_SETTINGS = {
   goal: 2000, unit: 'kcal', hero: 'remaining', water: 2000,
   meals: { breakfast: true, lunch: true, dinner: true, snacks: true, drinks: true },
   widgets: { proteins: true, carbohydrates: true, fat: true, sugars: true, water: true, items: false },
-  showRecent: true, times: { breakfast: '10:30', lunch: '15:00', dinner: '21:00' },
+  showRecent: true, showWeight: true, quests: { walk: true, swim: true, weights: true, stretch: false, water: true }, customQuests: [], startKg: null, goalKg: null, times: { breakfast: '10:30', lunch: '15:00', dinner: '21:00' },
 };
 const store = {
   get(k, d) { try { const v = localStorage.getItem('f2f_' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
@@ -39,8 +39,21 @@ let S = Object.assign({}, DEF_SETTINGS, store.get('settings', {}));
 S.meals = Object.assign({}, DEF_SETTINGS.meals, S.meals);
 S.widgets = Object.assign({}, DEF_SETTINGS.widgets, S.widgets);
 S.times = Object.assign({}, DEF_SETTINGS.times, S.times);
+S.quests = Object.assign({}, DEF_SETTINGS.quests, S.quests); S.customQuests = S.customQuests || [];
 let LOG = store.get('log', []); // entries
 let CACHE = store.get('cache', {}); // barcode -> product
+let WEIGHTS = store.get('weights', []); // [{ts, kg}]
+const BASE_QUESTS = [
+  { id: 'walk', name: 'Go for a 30 min walk', ico: '🚶' },
+  { id: 'swim', name: 'Go for a swim', ico: '🏊' },
+  { id: 'weights', name: 'Do a little weights workout', ico: '🏋️' },
+  { id: 'stretch', name: 'Stretch for 10 minutes', ico: '🧘' },
+  { id: 'water', name: 'Drink your water goal', ico: '💧', auto: true },
+];
+let QDONE = store.get('questsDone', {}); // { 'YYYY-MM-DD': [ids] }
+let ACTS = store.get('activities', []); // [{id, ts, type, mins, note, xp}]
+const ACT_TYPES = [['walk', '🚶', 'Walk', 1], ['run', '🏃', 'Run', 2], ['swim', '🏊', 'Swim', 2], ['gym', '🏋️', 'Gym', 1.5], ['cycle', '🚴', 'Cycling', 1.5], ['sport', '⚽', 'Sport', 1.5], ['yoga', '🧘', 'Yoga', 1], ['other', '⭐', 'Other', 1]];
+const GRADES = [['F', 0, '#ff3b5c'], ['E', 15, '#9aa8bb'], ['D', 30, '#4fffb0'], ['C', 45, '#4fc3ff'], ['B', 58, '#6f8bff'], ['A', 70, '#a27bff'], ['S', 82, '#ff5fd2'], ['SS', 94, '#ffd84a'], ['SS+', 104, '#fff09a']];
 const saveS = () => store.set('settings', S);
 const saveLog = () => store.set('log', LOG);
 
@@ -51,7 +64,7 @@ const r1 = n => Math.round(n * 10) / 10;
 const dayKey = d => { const x = new Date(d); return x.getFullYear() + '-' + String(x.getMonth() + 1).padStart(2, '0') + '-' + String(x.getDate()).padStart(2, '0'); };
 let viewDay = dayKey(Date.now());
 const energy = kcal => S.unit === 'kj' ? Math.round(kcal * KJ) : Math.round(kcal);
-const eu = () => S.unit === 'kj' ? 'kJ' : 'kcal';
+const eu = () => S.unit === 'kj' ? 'kJ' : 'Cal';
 const fmtTime = ts => new Date(ts).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
 function toast(m) { const t = $('#toast'); t.textContent = m; t.classList.remove('hidden'); clearTimeout(toast.h); toast.h = setTimeout(() => t.classList.add('hidden'), 2200); }
 function mealForNow(isDrink) {
@@ -69,7 +82,7 @@ const dayEntries = () => LOG.filter(e => dayKey(e.ts) === viewDay);
 const OFF_FIELDS = 'code,product_name,product_name_en,brands,serving_size,serving_quantity,serving_quantity_unit,quantity,product_quantity,product_quantity_unit,nutriments,image_front_small_url,categories_tags';
 async function lookup(code) {
   if (CACHE[code]) return CACHE[code];
-  const url = `https://world.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?fields=${OFF_FIELDS}`;
+  const url = `https://au.openfoodfacts.org/api/v2/product/${encodeURIComponent(code)}.json?cc=au&lc=en&fields=${OFF_FIELDS}`;
   const res = await fetch(url, { headers: { 'Accept': 'application/json' } });
   if (!res.ok && res.status !== 404) throw new Error('Network error ' + res.status);
   const j = await res.json();
@@ -106,7 +119,7 @@ function calc(p, amount) { // amount in g/mL
 async function scan() {
   const C = window.Capacitor;
   const BS = C && C.isNativePlatform && C.isNativePlatform() && C.Plugins && C.Plugins.BarcodeScanner;
-  if (!BS) return manualBarcode();
+  if (!BS) return webScan();
   try {
     try {
       const a = await BS.isGoogleBarcodeScannerModuleAvailable();
@@ -120,6 +133,38 @@ async function scan() {
     if (/cancel/i.test(msg)) return;
     toast('Scanner error — type the barcode');
     manualBarcode(msg);
+  }
+}
+/* ---------- web camera scanner (browser / live test version) ---------- */
+let ZX = null;
+function loadZxing() {
+  if (window.ZXing) return Promise.resolve();
+  return ZX || (ZX = new Promise((ok, bad) => { const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/@zxing/library@0.21.3/umd/index.min.js'; s.onload = ok; s.onerror = bad; document.head.appendChild(s); }));
+}
+async function webScan() {
+  if (!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia)) return manualBarcode('Camera not available here');
+  sheet(`<h3>Scan barcode</h3><div class="cam"><video id="camv" playsinline muted></video><div class="cam-line"></div></div>
+    <p class="muted small" style="text-align:center">Line the barcode up with the glowing line</p>
+    <button class="btn" id="camType">Type it instead</button><button class="btn" data-close>Cancel</button>`);
+  let stream;
+  try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1280 } }, audio: false }); }
+  catch (e) { return manualBarcode('Camera blocked: allow camera access and try again'); }
+  const v = $('#camv'); v.srcObject = stream; try { await v.play(); } catch (e) {}
+  let stop = false, reader = null;
+  const end = () => { stop = true; try { reader && reader.reset(); } catch (e) {} stream.getTracks().forEach(t => t.stop()); };
+  window._camStop = end;
+  $('#camType').onclick = () => { closeSheet(); manualBarcode(); };
+  const done = code => { if (stop) return; if (navigator.vibrate) navigator.vibrate(60); closeSheet(); openBarcode(code); };
+  if ('BarcodeDetector' in window) {
+    const det = new BarcodeDetector({ formats: ['ean_13', 'ean_8', 'upc_a', 'upc_e', 'code_128'] });
+    const loop = async () => { if (stop) return; try { const r = await det.detect(v); if (r.length) return done(r[0].rawValue); } catch (e) {} setTimeout(loop, 120); };
+    loop();
+  } else {
+    try { await loadZxing(); } catch (e) { closeSheet(); return manualBarcode('Scanner failed to load'); }
+    if (stop) return;
+    reader = new ZXing.BrowserMultiFormatReader();
+    reader.decodeFromStream(stream, v, res => { if (res) done(res.getText()); });
   }
 }
 function manualBarcode(err) {
@@ -164,7 +209,7 @@ function productView(p, editEntry) {
       <div class="prod-top">${p.img ? `<img src="${esc(p.img)}" alt="">` : ''}<div><h2>${esc(p.name)}</h2><div class="muted">${esc(p.brand)}</div>
       <div class="muted small">Serving: ${p.servingKnown ? esc(p.servingText || p.serving + ' ' + p.unit) : 'not listed — using 100 ' + p.unit}</div></div></div>
       <div class="kcal-big">${energy(c.kcal)} <span style="font-size:18px">${eu()}</span></div>
-      <div class="muted small">${S.unit === 'kj' ? Math.round(c.kcal) + ' kcal' : Math.round(c.kcal * KJ) + ' kJ'} · ${amount} ${p.unit}</div>
+      <div class="muted small">${S.unit === 'kj' ? Math.round(c.kcal) + ' Cal' : Math.round(c.kcal * KJ) + ' kJ'} · ${amount} ${p.unit}</div>
       <h3 style="margin-top:16px">Amount</h3>
       <div class="seg" id="modeSeg"><button data-m="serv" class="${mode === 'serv' ? 'on' : ''}">Servings</button><button data-m="amt" class="${mode === 'amt' ? 'on' : ''}">${p.unit}</button></div>
       <div class="qty" style="margin-top:10px"><button id="qm">−</button><input id="qv" type="number" inputmode="decimal" value="${mode === 'serv' ? qty : amount}"><button id="qp">+</button>
@@ -233,6 +278,8 @@ function totals(entries) {
 function levelInfo() { // XP: +100 per day logged within goal, +25 per day logged at all
   const days = {}; LOG.forEach(e => { const k = dayKey(e.ts); days[k] = (days[k] || 0) + e.kcal; });
   let xp = 0; Object.values(days).forEach(k => { xp += 25; if (k <= S.goal * 1.0 && k >= S.goal * 0.6) xp += 100; });
+  Object.values(QDONE).forEach(a => { xp += 30 * a.length; });
+  ACTS.forEach(a => { xp += a.xp || 0; });
   const lvl = Math.floor(Math.sqrt(xp / 50)) + 1, cur = 50 * (lvl - 1) ** 2, nxt = 50 * lvl ** 2;
   const ranks = ['E', 'D', 'C', 'B', 'A', 'S']; const rank = ranks[Math.min(5, Math.floor((lvl - 1) / 5))];
   return { lvl, rank, pct: (xp - cur) / (nxt - cur), xp, nxt };
@@ -242,9 +289,14 @@ function renderHome() {
   const left = S.goal - t.kcal, pct = Math.min(1, t.kcal / S.goal);
   const L = levelInfo();
   const done = t.kcal > 0 && t.kcal <= S.goal;
+  const sc = dayScore(viewDay, t), G = gradeFor(sc);
+  const gm = $('#gradeMark'); gm.textContent = G[0]; gm.classList.toggle('big2', G[0].length > 1); $('#gradeTag').textContent = 'GRADE ' + G[0]; document.body.style.setProperty('--gc', G[2]);
+  const qs = activeQuests();
   $('#questCard').innerHTML = `<div class="tag">DAILY QUEST</div>
-    <div class="q">Stay within <b>${energy(S.goal)} ${eu()}</b> — ${t.kcal === 0 ? 'log your first item' : done ? '<span style="color:var(--l)">ON TRACK</span>' : '<span style="color:var(--warn)">LIMIT EXCEEDED</span>'}</div>
-    <div class="lvl"><div class="rank">${L.rank}</div><div class="xp"><div class="small" style="display:flex;justify-content:space-between"><span>LEVEL ${L.lvl}</span><span class="muted">${L.xp} / ${L.nxt} XP</span></div><div class="bar"><i style="width:${Math.round(L.pct * 100)}%"></i></div></div></div>`;
+    <div class="grade-tag">TODAY'S GRADE: ${G[0]}</div>
+    <div class="quests"><div class="qmain"><div class="qbox" style="${done ? 'background:var(--acc);box-shadow:0 0 12px var(--acc)' : ''}"></div><div class="qn">Stay within <b>${energy(S.goal)} ${eu()}</b> ${t.kcal === 0 ? '' : done ? '<span style="color:var(--l)">· ON TRACK</span>' : '<span style="color:var(--warn)">· OVER</span>'}</div><div class="qxp">+100 XP</div></div>
+    ${qs.map(q => { const d = questDone(q, viewDay, t); return `<div class="qrow ${d ? 'done' : ''}" ${q.auto ? '' : `onclick="toggleQuest('${esc(q.id)}')"`}><div class="qbox"></div><div class="qn">${q.ico} ${esc(q.name)}${q.auto ? ' <span class="muted small">(auto)</span>' : ''}</div><div class="qxp">+30 XP</div></div>`; }).join('')}</div>`;
+  if (current === 'quests') renderQuestPage(t, G, L);
   const fg = $('#ringFg'); fg.style.strokeDashoffset = 326.7 * (1 - pct); fg.classList.toggle('over', left < 0);
   const hero = S.hero === 'consumed' ? [energy(t.kcal), eu() + ' logged'] : S.hero === 'percent' ? [Math.round(t.kcal / S.goal * 100) + '%', 'of goal'] :
     [energy(Math.abs(left)), left >= 0 ? eu() + ' remaining' : eu() + ' over'];
@@ -258,6 +310,7 @@ function renderHome() {
     const n = NUTRIENTS.find(x => x.id === w.id), m = n.mul || 1;
     return `<div class="tile"><div class="t">${n.name}</div><div class="v">${Math.round(t[n.id] * m)} <span class="sub">${n.u}</span></div></div>`;
   }).join('');
+  renderWeight();
   $('#recentCard').style.display = S.showRecent ? '' : 'none';
   const rec = dayEntries().slice().sort((a, b) => b.ts - a.ts).slice(0, 5);
   $('#recentList').innerHTML = rec.length ? rec.map(itemHtml).join('') : '<div class="empty">Nothing logged yet. Tap SCAN to start.</div>';
@@ -271,6 +324,88 @@ window.editEntry = id => { const e = LOG.find(x => x.id === id); if (!e) return;
   if (e.product) { show('product'); productView(e.product, e); }
   else if (confirm(`Delete "${e.name}"?`)) { LOG = LOG.filter(x => x.id !== id); saveLog(); render(); } };
 
+/* ---------- side quests & grade ---------- */
+const allQuests = () => [...BASE_QUESTS, ...S.customQuests.map(q => ({ ...q, ico: '⭐' }))];
+const activeQuests = () => allQuests().filter(q => q.custom ? true : S.quests[q.id]);
+function questDone(q, day, t) { if (q.auto && q.id === 'water') return (t || totals(LOG.filter(e => dayKey(e.ts) === day))).water >= S.water; return (QDONE[day] || []).includes(q.id); }
+window.toggleQuest = id => { const d = QDONE[viewDay] = QDONE[viewDay] || []; const i = d.indexOf(id);
+  if (i >= 0) d.splice(i, 1); else { d.push(id); toast('Quest complete +30 XP'); if (navigator.vibrate) navigator.vibrate(40); }
+  store.set('questsDone', QDONE); render(); };
+function dayScore(day, t) { // 0..~110
+  t = t || totals(LOG.filter(e => dayKey(e.ts) === day));
+  let cal = 0; const r = t.kcal / S.goal;
+  if (t.kcal > 0) cal = r <= 1 ? 40 * Math.min(1, r / 0.75) : Math.max(0, 40 - (r - 1) * 200);
+  const qs = activeQuests(), done = qs.filter(q => questDone(q, day, t)).length;
+  const qpts = qs.length ? 60 * done / qs.length : 0;
+  const actMin = ACTS.filter(a => dayKey(a.ts) === day).reduce((n, a) => n + a.mins, 0);
+  const bonus = Math.min(10, actMin / 6) + (done === qs.length && qs.length && r >= 0.75 && r <= 1 ? 6 : 0) + (WEIGHTS.some(w => dayKey(w.ts) === day) ? 4 : 0);
+  return cal + qpts + bonus;
+}
+function gradeFor(score) { let g = GRADES[0]; GRADES.forEach(x => { if (score >= x[1]) g = x; }); return g; }
+
+/* ---------- quests page ---------- */
+function renderQuestPage(t, G, L) {
+  const tk = dayKey(Date.now());
+  const days = []; for (let i = 6; i >= 0; i--) { const d = new Date(); d.setDate(d.getDate() - i); days.push(dayKey(d)); }
+  let streak = 0; for (let i = 0; i < 365; i++) { const d = new Date(); d.setDate(d.getDate() - i); const k = dayKey(d);
+    if (dayScore(k) >= 45) streak++; else if (i > 0) break; }
+  const weekMin = ACTS.filter(a => days.includes(dayKey(a.ts))).reduce((n, a) => n + a.mins, 0);
+  const totalQ = Object.values(QDONE).reduce((n, a) => n + a.length, 0);
+  $('#statCard').innerHTML = `<div class="stat-g ${G[0].length > 1 ? 'sm' : ''}">${G[0]}</div><div class="stat-r"><div class="t muted small" style="letter-spacing:.2em">PLAYER STATUS</div>
+    <div class="lv">LEVEL ${L.lvl}</div><div class="small" style="display:flex;justify-content:space-between"><span class="muted">XP</span><span class="muted">${L.xp} / ${L.nxt}</span></div><div class="bar"><i style="width:${Math.round(L.pct * 100)}%"></i></div>
+    <div class="chips"><div class="chip"><b>🔥 ${streak}</b><span>Streak</span></div><div class="chip"><b>${weekMin}</b><span>Min / wk</span></div><div class="chip"><b>${totalQ}</b><span>Quests</span></div></div></div>`;
+  const today = ACTS.filter(a => dayKey(a.ts) === viewDay).sort((a, b) => a.ts - b.ts);
+  $('#actCard').innerHTML = `<div class="meal-h"><h3>Fitness log</h3><button class="btn sm primary" onclick="logActivity()">+ Log activity</button></div>
+    ${today.length ? today.map(a => { const ty = ACT_TYPES.find(x => x[0] === a.type) || ACT_TYPES[7]; return `<div class="item"><div class="ph">${ty[1]}</div><div class="nm"><b>${esc(a.note || ty[2])}</b><span class="muted small">${fmtTime(a.ts)} · ${a.mins} min</span></div><div class="kc">+${a.xp}<div class="muted small">XP</div></div><button class="del" onclick="delAct('${a.id}')">✕</button></div>`; }).join('')
+      : '<div class="empty">No workouts logged today. Any movement counts: walks, swims, gym, sport.</div>'}`;
+  $('#weekCard').innerHTML = `<h3>Last 7 days</h3><div class="week">${days.map(k => { const g = gradeFor(dayScore(k)); return `<div class="wd ${k === tk ? 'today' : ''}"><b style="color:${g[2]};text-shadow:0 0 8px ${g[2]}">${g[0]}</b><span>${new Date(k + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short' })}</span></div>`; }).join('')}</div>`;
+}
+window.logActivity = () => {
+  let type = 'walk';
+  sheet(`<h3>Log activity</h3><div class="acts">${ACT_TYPES.map(a => `<button data-t="${a[0]}" class="${a[0] === type ? 'on' : ''}"><i>${a[1]}</i>${a[2]}</button>`).join('')}</div>
+    <label>Minutes<input id="aMin" type="number" inputmode="numeric" value="30"></label>
+    <label>Name (optional)<input id="aNote" placeholder="e.g. Beach swim, footy training"></label>
+    <p class="muted small" id="aXp"></p>
+    <button class="btn primary" id="aGo">Log it</button><button class="btn" data-close>Cancel</button>`);
+  const xpOf = () => { const m = Math.max(0, parseFloat($('#aMin').value) || 0), ty = ACT_TYPES.find(x => x[0] === type); return Math.min(200, Math.round(m * ty[3])); };
+  const upd = () => { $('#aXp').textContent = `Worth +${xpOf()} XP`; document.querySelectorAll('.acts button').forEach(b => b.classList.toggle('on', b.dataset.t === type)); };
+  document.querySelectorAll('.acts button').forEach(b => b.onclick = () => { type = b.dataset.t; upd(); });
+  $('#aMin').oninput = upd; upd();
+  $('#aGo').onclick = () => { const m = parseFloat($('#aMin').value); if (!(m > 0)) return toast('Enter minutes');
+    const xp = xpOf(); ACTS.push({ id: 'a' + Date.now(), ts: stampFor(viewDay), type, mins: Math.round(m), note: $('#aNote').value.trim().slice(0, 60), xp });
+    store.set('activities', ACTS); closeSheet(); toast(`+${xp} XP · ${Math.round(m)} min`); if (navigator.vibrate) navigator.vibrate(60); render(); };
+};
+window.delAct = id => { ACTS = ACTS.filter(a => a.id !== id); store.set('activities', ACTS); render(); };
+
+/* ---------- weight ---------- */
+function renderWeight() {
+  const el = $('#weightCard'); el.style.display = S.showWeight ? '' : 'none'; if (!S.showWeight) return;
+  const last = WEIGHTS[WEIGHTS.length - 1], cur = last ? last.kg : null, goal = S.goalKg, start = S.startKg ?? (WEIGHTS[0] && WEIGHTS[0].kg);
+  const f = v => v == null ? '--' : (+v).toFixed(1);
+  let bar = '', sub = 'Log your weight to start tracking';
+  if (cur != null && goal) {
+    const pct = start != null && start !== goal ? Math.max(0, Math.min(1, (start - cur) / (start - goal))) : 0;
+    bar = `<div class="bar"><i style="width:${Math.round(pct * 100)}%"></i></div>`;
+    sub = Math.abs(cur - goal) < 0.05 ? 'GOAL REACHED' : `${f(Math.abs(cur - goal))} kg to go${start != null ? ' · started ' + f(start) + ' kg' : ''}`;
+  } else if (cur != null) sub = 'Set a goal weight in Settings';
+  el.innerHTML = `<div class="wt-top"><div><div class="t">⚖️ Weight</div><div class="wv">${f(cur)}<span> / ${f(goal)} KG</span></div></div>
+    <button class="btn sm primary" onclick="logWeight()">+ Log</button></div>${bar}<div class="muted small" style="margin-top:6px">${sub}${last ? ' · last ' + new Date(last.ts).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) : ''}</div>`;
+}
+window.logWeight = () => {
+  const last = WEIGHTS[WEIGHTS.length - 1];
+  sheet(`<h3>Log weight</h3><label>Today's weight (kg)<input id="wKg" type="number" inputmode="decimal" step="0.1" value="${last ? last.kg : ''}"></label>
+    <label>Goal weight (kg)<input id="wGoal" type="number" inputmode="decimal" step="0.1" value="${S.goalKg ?? ''}"></label>
+    <button class="btn primary" id="wGo">Save</button><button class="btn" data-close>Cancel</button>`);
+  $('#wGo').onclick = () => {
+    const kg = parseFloat($('#wKg').value), g = parseFloat($('#wGoal').value);
+    if (!(kg > 20 && kg < 400)) return toast('Enter weight in kg');
+    WEIGHTS.push({ ts: Date.now(), kg: r1(kg) }); store.set('weights', WEIGHTS);
+    if (S.startKg == null) S.startKg = r1(kg);
+    if (g > 20 && g < 400) S.goalKg = r1(g);
+    saveS(); closeSheet(); toast(`Weight logged: ${r1(kg)} kg`); render();
+  };
+};
+
 /* ---------- log ---------- */
 function renderLog() {
   const es = dayEntries(), t = totals(es);
@@ -280,17 +415,22 @@ function renderLog() {
       ${list.length ? list.map(e => `<div style="display:flex;align-items:center">${itemHtml(e).replace('class="item"', 'class="item" style="flex:1"')}<button class="del" onclick="delEntry('${e.id}')">✕</button></div>`).join('') : '<div class="muted small">—</div>'}</div>`;
   }).join('') + `<div class="card"><div class="meal-h"><h3>Day total</h3><b>${energy(t.kcal)} ${eu()}</b></div></div>`;
 }
+window.delQuest = id => { S.customQuests = S.customQuests.filter(q => q.id !== id); saveS(); renderSettings(); };
 window.delEntry = id => { if (confirm('Delete this entry?')) { LOG = LOG.filter(x => x.id !== id); saveLog(); render(); } };
 
 /* ---------- settings ---------- */
 function renderSettings() {
   $('#setGoal').value = energy(S.goal); $('#goalUnit').textContent = eu();
   $('#setUnit').value = S.unit; $('#setHero').value = S.hero; $('#setWater').value = S.water; $('#setRecent').checked = S.showRecent;
+  $('#setStartKg').value = S.startKg ?? ''; $('#setGoalKg').value = S.goalKg ?? ''; $('#setShowWeight').checked = S.showWeight;
   $('#tBreakfast').value = S.times.breakfast; $('#tLunch').value = S.times.lunch; $('#tDinner').value = S.times.dinner;
   $('#setMeals').innerHTML = MEALS.map(m => `<label class="row">${m.ico} ${m.name} card <input type="checkbox" data-meal="${m.id}" ${S.meals[m.id] ? 'checked' : ''}></label>`).join('');
   $('#setWidgets').innerHTML = WIDGETS.map(w => `<label class="row">${w.name} <input type="checkbox" data-w="${w.id}" ${S.widgets[w.id] ? 'checked' : ''}></label>`).join('');
   document.querySelectorAll('[data-meal]').forEach(c => c.onchange = () => { S.meals[c.dataset.meal] = c.checked; saveS(); });
   document.querySelectorAll('[data-w]').forEach(c => c.onchange = () => { S.widgets[c.dataset.w] = c.checked; saveS(); });
+  $('#setQuests').innerHTML = BASE_QUESTS.map(q => `<label class="row">${q.ico} ${q.name} <input type="checkbox" data-q="${q.id}" ${S.quests[q.id] ? 'checked' : ''}></label>`).join('') +
+    S.customQuests.map(q => `<div class="row">⭐ ${esc(q.name)} <button class="del" onclick="delQuest('${esc(q.id)}')">✕</button></div>`).join('');
+  document.querySelectorAll('[data-q]').forEach(c => c.onchange = () => { S.quests[c.dataset.q] = c.checked; saveS(); });
   $('#ver').textContent = VERSION;
 }
 function bindSettings() {
@@ -299,13 +439,18 @@ function bindSettings() {
   $('#setHero').onchange = e => { S.hero = e.target.value; saveS(); };
   $('#setWater').onchange = e => { S.water = parseFloat(e.target.value) || 2000; saveS(); };
   $('#setRecent').onchange = e => { S.showRecent = e.target.checked; saveS(); };
+  $('#addQuest2').onclick = () => { const n = $('#newQuest2').value.trim(); if (!n) return; S.customQuests.push({ id: 'c' + Date.now(), name: n.slice(0, 60), custom: true }); saveS(); $('#newQuest2').value = ''; toast('Quest added'); render(); };
+  $('#addQuest').onclick = () => { const n = $('#newQuest').value.trim(); if (!n) return; S.customQuests.push({ id: 'c' + Date.now(), name: n.slice(0, 60), custom: true }); saveS(); $('#newQuest').value = ''; renderSettings(); toast('Quest added'); };
+  $('#setShowWeight').onchange = e => { S.showWeight = e.target.checked; saveS(); };
+  $('#setStartKg').onchange = e => { const v = parseFloat(e.target.value); S.startKg = v > 0 ? r1(v) : null; saveS(); };
+  $('#setGoalKg').onchange = e => { const v = parseFloat(e.target.value); S.goalKg = v > 0 ? r1(v) : null; saveS(); };
   ['Breakfast', 'Lunch', 'Dinner'].forEach(k => $('#t' + k).onchange = e => { S.times[k.toLowerCase()] = e.target.value; saveS(); });
-  $('#btnExport').onclick = () => { const d = JSON.stringify({ v: VERSION, settings: S, log: LOG });
+  $('#btnExport').onclick = () => { const d = JSON.stringify({ v: VERSION, settings: S, log: LOG, weights: WEIGHTS, quests: QDONE, activities: ACTS });
     sheet(`<h3>Backup</h3><p class="muted small">Copy this text somewhere safe.</p><textarea readonly>${esc(d)}</textarea><button class="btn" id="cp">Copy</button><button class="btn" data-close>Close</button>`);
     $('#cp').onclick = () => navigator.clipboard.writeText(d).then(() => toast('Copied')); };
   $('#btnImport').onclick = () => { sheet(`<h3>Import backup</h3><textarea id="imp"></textarea><button class="btn primary" id="impGo">Import</button><button class="btn" data-close>Cancel</button>`);
-    $('#impGo').onclick = () => { try { const d = JSON.parse($('#imp').value); S = Object.assign({}, DEF_SETTINGS, d.settings); LOG = d.log || []; saveS(); saveLog(); closeSheet(); toast('Imported'); show('home'); } catch { toast('Invalid backup'); } }; };
-  $('#btnClear').onclick = () => { if (confirm('Delete ALL logged food and settings?')) { LOG = []; CACHE = {}; S = JSON.parse(JSON.stringify(DEF_SETTINGS)); saveS(); saveLog(); store.set('cache', {}); show('home'); } };
+    $('#impGo').onclick = () => { try { const d = JSON.parse($('#imp').value); S = Object.assign({}, DEF_SETTINGS, d.settings); LOG = d.log || []; WEIGHTS = d.weights || []; store.set('weights', WEIGHTS); QDONE = d.quests || {}; store.set('questsDone', QDONE); ACTS = d.activities || []; store.set('activities', ACTS); saveS(); saveLog(); closeSheet(); toast('Imported'); show('home'); } catch { toast('Invalid backup'); } }; };
+  $('#btnClear').onclick = () => { if (confirm('Delete ALL logged food and settings?')) { LOG = []; CACHE = {}; WEIGHTS = []; store.set('weights', []); QDONE = {}; store.set('questsDone', {}); ACTS = []; store.set('activities', []); S = JSON.parse(JSON.stringify(DEF_SETTINGS)); saveS(); saveLog(); store.set('cache', {}); show('home'); } };
 }
 
 /* ---------- nav ---------- */
@@ -317,12 +462,12 @@ function render() {
   const today = dayKey(Date.now());
   $('#dayLabel').textContent = viewDay === today ? 'Today' : new Date(viewDay + 'T12:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
   $('#topbar').style.visibility = current === 'settings' || current === 'product' ? 'hidden' : '';
-  if (current === 'home') renderHome(); else if (current === 'log') renderLog(); else if (current === 'settings') renderSettings();
+  if (current === 'home' || current === 'quests') renderHome(); else if (current === 'log') renderLog(); else if (current === 'settings') renderSettings();
 }
 function shiftDay(n) { const d = new Date(viewDay + 'T12:00'); d.setDate(d.getDate() + n); viewDay = dayKey(d); render(); }
 function sheet(html) { $('#sheetBody').innerHTML = html; $('#sheet').classList.remove('hidden');
   $('#sheetBody').querySelectorAll('[data-close]').forEach(b => b.onclick = closeSheet); }
-function closeSheet() { $('#sheet').classList.add('hidden'); }
+function closeSheet() { if (window._camStop) { window._camStop(); window._camStop = null; } $('#sheet').classList.add('hidden'); }
 window.openBarcode = openBarcode; window.quickAdd = quickAdd; window.scan = scan;
 
 document.addEventListener('DOMContentLoaded', () => {
