@@ -13,7 +13,7 @@ def make(bg=True):
         im=Image.alpha_composite(im,g.filter(ImageFilter.GaussianBlur(120)))
     lay=Image.new('RGBA',(S,S),(0,0,0,0)); d=ImageDraw.Draw(lay); c=S//2; r=300
     d.polygon([(c,c-r),(c+r,c),(c,c+r),(c-r,c)],outline=(79,195,255,255),width=26)
-    d.text((c,c),"F2F",font=font(190),fill=(220,240,255,255),anchor='mm')
+    d.text((c,c),"SS+",font=font(170),fill=(220,240,255,255),anchor='mm')
     glow=lay.filter(ImageFilter.GaussianBlur(28))
     for l in (glow,glow,lay): im=Image.alpha_composite(im,l)
     return im
